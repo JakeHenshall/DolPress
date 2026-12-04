@@ -12,7 +12,14 @@ namespace Nought\DolPress\Rendering;
 final class RenderContext {
 	public int $query_count = 0;
 	public int $media_count = 0;
+	public int $loop_count  = 0;
 	public int $depth       = 0;
+
+	/**
+	 * Per-document budgets; the renderer overwrites these from settings.
+	 */
+	public int $query_limit = 10;
+	public int $media_limit = 40;
 
 	/**
 	 * @var array<string, list<int|string>>
@@ -75,6 +82,30 @@ final class RenderContext {
 		return current_user_can( 'read_post', $id ) || 'publish' === get_post_status( $post );
 	}
 
+	/**
+	 * Spends one unit of the document's database-query budget.
+	 */
+	public function consume_query(): bool {
+		if ( $this->query_count >= $this->query_limit ) {
+			return false;
+		}
+		++$this->query_count;
+
+		return true;
+	}
+
+	/**
+	 * Spends one unit of the document's media budget.
+	 */
+	public function consume_media(): bool {
+		if ( $this->media_count >= $this->media_limit ) {
+			return false;
+		}
+		++$this->media_count;
+
+		return true;
+	}
+
 	public function note_dependency( string $type, int|string $id ): void {
 		$this->dependencies[ $type ] ??= array();
 		$this->dependencies[ $type ][] = $id;
@@ -90,6 +121,9 @@ final class RenderContext {
 		$child->depth                  = $this->depth + 1;
 		$child->query_count            = $this->query_count;
 		$child->media_count            = $this->media_count;
+		$child->loop_count             = $this->loop_count;
+		$child->query_limit            = $this->query_limit;
+		$child->media_limit            = $this->media_limit;
 
 		return $child;
 	}

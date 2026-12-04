@@ -30,6 +30,29 @@ function announceFront(text: string): void {
   }, 30);
 }
 
+type FrontConfig = { rest: string; nonce: string };
+
+/**
+ * POSTs JSON to a DolPress REST route. Uses wp.apiFetch where WordPress loaded
+ * it (the editor) and plain fetch with the localised nonce elsewhere (the
+ * frontend, where apiFetch is not enqueued). Rejects on non-2xx responses so
+ * callers never report success for a 403 or 429.
+ */
+async function postJson(url: string, data: Record<string, unknown>): Promise<unknown> {
+  if (window.wp?.apiFetch) {
+    return window.wp.apiFetch({ url, method: "POST", data });
+  }
+  const nonce = (window as unknown as { dolpressFront?: FrontConfig }).dolpressFront?.nonce;
+  const response = await fetch(url, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json", "X-WP-Nonce": nonce || "" },
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+
 export function bindDocumentActions(
   root: HTMLElement,
   opts: { toggleSource?: () => void; postId?: number; formUrl?: string; macroUrl?: string }
@@ -43,6 +66,9 @@ export function bindDocumentActions(
       playSong(song, button);
       return;
     }
+    if (button.hasAttribute("data-dolpress-confirm") && !window.confirm(button.textContent?.trim() || "Continue?")) {
+      return;
+    }
     const action = button.getAttribute("data-dolpress-action");
     if (action === "top") window.scrollTo({ top: 0, behavior: scrollBehavior });
     if (action === "print") window.print();
@@ -50,7 +76,13 @@ export function bindDocumentActions(
     if (action === "preview") window.open(window.location.href, "_blank", "noopener");
     if (action === "jump") {
       const target = button.getAttribute("data-dolpress-target");
-      if (target) document.getElementById(target)?.scrollIntoView({ behavior: scrollBehavior });
+      const el = target ? document.getElementById(target) : null;
+      if (el) {
+        el.scrollIntoView({ behavior: scrollBehavior });
+        // Move keyboard/screen-reader focus with the viewport.
+        if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
+        el.focus({ preventScroll: true });
+      }
     }
     if (action === "url") {
       const href = button.getAttribute("data-dolpress-url");
@@ -69,7 +101,7 @@ export function bindDocumentActions(
     }
     const named = button.getAttribute("data-dolpress-lc");
     if (named && opts.macroUrl && opts.postId) {
-      void window.wp?.apiFetch?.({ url: opts.macroUrl, method: "POST", data: { postId: opts.postId, name: named } });
+      postJson(opts.macroUrl, { postId: opts.postId, name: named }).catch(() => announceFront("Action failed."));
     }
   });
 
@@ -91,20 +123,7 @@ async function submitForm(formEl: HTMLFormElement, postId?: number, formUrl?: st
     values[el.name] = el.checked ? "1" : "0";
   });
   try {
-    if (window.wp?.apiFetch) {
-      await window.wp.apiFetch({ url: formUrl, method: "POST", data: { postId, values } });
-    } else {
-      const nonce = (window as unknown as { dolpressFront?: { nonce: string } }).dolpressFront?.nonce;
-      await fetch(formUrl, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: {
-          "Content-Type": "application/json",
-          "X-WP-Nonce": nonce || "",
-        },
-        body: JSON.stringify({ postId, values }),
-      });
-    }
+    await postJson(formUrl, { postId, values });
     announceFront("Saved.");
   } catch {
     announceFront("Save failed.");

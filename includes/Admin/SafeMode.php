@@ -39,7 +39,9 @@ final class SafeMode {
 		}
 
 		$nonce = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		return wp_verify_nonce( $nonce, 'dolpress_safe_mode' );
+		// wp_verify_nonce() returns 1|2|false; under strict_types an int return
+		// from a bool method is a fatal TypeError, which broke recovery entirely.
+		return false !== wp_verify_nonce( $nonce, 'dolpress_safe_mode' );
 	}
 
 	public function bypass_url( int $post_id = 0 ): string {

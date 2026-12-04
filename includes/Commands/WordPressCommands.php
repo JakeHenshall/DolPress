@@ -132,7 +132,7 @@ final class LogoCommand extends AbstractCommand {
 		$kind = (string) ( $arguments['KIND'] ?? 'logo' );
 		$size = (int) ( $arguments['SIZE'] ?? 96 );
 		$id   = 'icon' === $kind ? (int) get_option( 'site_icon' ) : (int) get_theme_mod( 'custom_logo' );
-		if ( $id < 1 || ! $context->can_view_attachment( $id ) ) {
+		if ( $id < 1 || ! $context->can_view_attachment( $id ) || ! $context->consume_media() ) {
 			return '';
 		}
 
@@ -379,11 +379,12 @@ final class MenuCommand extends AbstractCommand {
 	public function render( array $arguments, array $flags, RenderContext $context ): string {
 		$depth = (int) ( $arguments['DEPTH'] ?? 2 );
 		$args  = array(
-			'container'       => 'nav',
-			'container_class' => 'dolpress-wn',
-			'echo'            => false,
-			'depth'           => $depth,
-			'fallback_cb'     => '__return_empty_string',
+			'container'            => 'nav',
+			'container_class'      => 'dolpress-wn',
+			'container_aria_label' => __( 'Menu', 'dolpress' ),
+			'echo'                 => false,
+			'depth'                => $depth,
+			'fallback_cb'          => '__return_empty_string',
 		);
 
 		if ( ! empty( $arguments['LOCATION'] ) ) {
@@ -596,11 +597,11 @@ final class LoopCommand extends AbstractCommand {
 	}
 
 	public function render( array $arguments, array $flags, RenderContext $context ): string {
-		$max = (int) $this->settings->get( 'max_query_count', 10 );
-		if ( $context->query_count >= $max ) {
+		$max_loops = (int) $this->settings->get( 'max_loop_count', 10 );
+		if ( $context->loop_count >= $max_loops || ! $context->consume_query() ) {
 			return '';
 		}
-		++$context->query_count;
+		++$context->loop_count;
 
 		$post_type = sanitize_key( (string) ( $arguments['POST_TYPE'] ?? 'post' ) );
 		$object    = get_post_type_object( $post_type );
@@ -630,9 +631,15 @@ final class LoopCommand extends AbstractCommand {
 		} elseif ( 'children' === $type ) {
 			$query['post_parent'] = $context->post_id;
 		} elseif ( 'manual' === $type ) {
+			// Cap before any lookups: an uncapped list cost one query per ID.
+			$candidates = array_slice(
+				array_values( array_unique( array_filter( array_map( 'intval', explode( ',', (string) ( $arguments['IDS'] ?? '' ) ) ) ) ) ),
+				0,
+				$count
+			);
+			_prime_post_caches( $candidates, false, false );
 			$ids = array();
-			foreach ( explode( ',', (string) ( $arguments['IDS'] ?? '' ) ) as $id ) {
-				$id = (int) trim( $id );
+			foreach ( $candidates as $id ) {
 				if ( $id > 0 && $context->can_view_post( $id ) ) {
 					$ids[] = $id;
 				}
@@ -673,10 +680,13 @@ final class LoopCommand extends AbstractCommand {
 		$show         = array_filter( array_map( 'trim', explode( ',', strtolower( (string) ( $arguments['SHOW'] ?? 'title,date' ) ) ) ) );
 		$allowed_show = array( 'title', 'url', 'date', 'excerpt', 'image', 'author', 'terms' );
 		$show         = array_values( array_intersect( $show, $allowed_show ) );
-		$layout       = (string) ( $arguments['LAYOUT'] ?? 'list' );
-		$tag          = 'grid' === $layout ? 'div' : 'ul';
-		$item         = 'grid' === $layout ? 'article' : 'li';
-		$html         = '<' . $tag . ' class="dolpress-wl dolpress-wl--' . esc_attr( $layout ) . '">';
+		if ( in_array( 'image', $show, true ) ) {
+			update_post_thumbnail_cache( $loop ); // One query for all thumbnails instead of one per post.
+		}
+		$layout = (string) ( $arguments['LAYOUT'] ?? 'list' );
+		$tag    = 'grid' === $layout ? 'div' : 'ul';
+		$item   = 'grid' === $layout ? 'article' : 'li';
+		$html   = '<' . $tag . ' class="dolpress-wl dolpress-wl--' . esc_attr( $layout ) . '">';
 
 		foreach ( $loop->posts as $post ) {
 			if ( ! $post instanceof \WP_Post || ! $context->can_view_post( $post->ID ) ) {
@@ -699,6 +709,9 @@ final class LoopCommand extends AbstractCommand {
 			if ( in_array( 'author', $show, true ) ) {
 				$html .= '<span class="dolpress-wl__author">' . Html::text( get_the_author_meta( 'display_name', (int) $post->post_author ) ) . '</span>';
 			}
+			if ( in_array( 'terms', $show, true ) ) {
+				$html .= $this->terms_html( $post, $context );
+			}
 			$html .= '</' . $item . '>';
 		}
 
@@ -706,6 +719,25 @@ final class LoopCommand extends AbstractCommand {
 		wp_reset_postdata();
 
 		return $html;
+	}
+
+	private function terms_html( \WP_Post $post, RenderContext $context ): string {
+		$names = array();
+		foreach ( get_object_taxonomies( $post->post_type, 'objects' ) as $taxonomy ) {
+			if ( ! $taxonomy->public || 'post_format' === $taxonomy->name ) {
+				continue;
+			}
+			$terms = get_the_terms( $post, $taxonomy->name );
+			if ( ! is_array( $terms ) ) {
+				continue;
+			}
+			foreach ( $terms as $term ) {
+				$names[] = Html::text( $term->name );
+				$context->note_dependency( 'term', $term->term_id );
+			}
+		}
+
+		return array() === $names ? '' : '<span class="dolpress-wl__terms">' . implode( ', ', $names ) . '</span>';
 	}
 }
 
@@ -840,10 +872,24 @@ final class MetaCommand extends AbstractCommand {
 			'number'     => $this->el( 'span', Html::text( (string) ( is_numeric( $value ) ? $value : '' ) ), array( 'class' => 'dolpress-wm' ) ),
 			'boolean'    => $this->el( 'span', $value ? 'true' : 'false', array( 'class' => 'dolpress-wm' ) ),
 			'date'       => $this->el( 'time', Html::text( (string) $value ) ),
-			'url'        => is_string( $value ) && wp_http_validate_url( $value ) ? $this->el( 'a', Html::text( $value ), array( 'href' => esc_url( $value ) ) ) : '',
-			'attachment' => is_numeric( $value ) && $context->can_view_attachment( (int) $value ) ? (string) wp_get_attachment_image( (int) $value, 'medium' ) : '',
+			'url'        => is_string( $value ) && self::is_display_url( $value ) ? $this->el( 'a', Html::text( $value ), array( 'href' => esc_url( $value ) ) ) : '',
+			'attachment' => is_numeric( $value ) && $context->can_view_attachment( (int) $value ) && $context->consume_media() ? (string) wp_get_attachment_image( (int) $value, 'medium' ) : '',
 			'post'       => is_numeric( $value ) && $context->can_view_post( (int) $value ) ? $this->el( 'a', Html::text( get_the_title( (int) $value ) ), array( 'href' => get_permalink( (int) $value ) ) ) : '',
 			default      => $this->el( 'span', Html::text( wp_strip_all_tags( (string) $value ) ), array( 'class' => 'dolpress-wm' ) ),
 		};
+	}
+
+	/**
+	 * Scheme/host check for links shown to readers. wp_http_validate_url() is
+	 * meant for outbound requests: it resolves DNS on every render and rejects
+	 * legitimate links (custom ports, intranet hosts).
+	 */
+	private static function is_display_url( string $value ): bool {
+		$parts = wp_parse_url( trim( $value ) );
+		if ( ! is_array( $parts ) || empty( $parts['host'] ) ) {
+			return false;
+		}
+
+		return in_array( strtolower( (string) ( $parts['scheme'] ?? '' ) ), array( 'http', 'https' ), true );
 	}
 }

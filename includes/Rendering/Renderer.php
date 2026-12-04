@@ -29,12 +29,14 @@ final class Renderer implements RendererInterface {
 	) {}
 
 	public function render( string $source, RenderContext $context ): RenderResult {
-		$started     = microtime( true );
-		$parsed      = $this->parser->parse( $source );
-		$diagnostics = $parsed->diagnostics;
-		$style       = new StyleState();
-		$html        = $this->nodes( $parsed->document->children, $context, $diagnostics, $style );
-		$max_ms      = (int) $this->settings->get( 'max_render_ms', 1500 );
+		$started              = microtime( true );
+		$context->query_limit = (int) $this->settings->get( 'max_query_count', 10 );
+		$context->media_limit = (int) $this->settings->get( 'max_media_count', 40 );
+		$parsed               = $this->parser->parse( $source );
+		$diagnostics          = $parsed->diagnostics;
+		$style                = new StyleState();
+		$html                 = $this->nodes( $parsed->document->children, $context, $diagnostics, $style );
+		$max_ms               = (int) $this->settings->get( 'max_render_ms', 1500 );
 		if ( ( microtime( true ) - $started ) * 1000 > $max_ms ) {
 			$diagnostics[] = new Diagnostic( 'warning', 'W_RENDER_SLOW', 'Render exceeded the time budget.', 1, 1, 0, 0 );
 		}
@@ -48,7 +50,9 @@ final class Renderer implements RendererInterface {
 			);
 		}
 
-		$html = '<div class="dolpress-document">' . $html . '</div>';
+		$html = $context->post_id > 0
+			? sprintf( '<div class="dolpress-document" data-dolpress-post="%d">%s</div>', $context->post_id, $html )
+			: '<div class="dolpress-document">' . $html . '</div>';
 		$html = Html::kses( $html );
 		$html = (string) apply_filters( 'dolpress/rendered_html', $html, $context );
 

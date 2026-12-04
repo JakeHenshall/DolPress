@@ -83,15 +83,6 @@
 }
 
 .dolpress-colour-black { color: #000; }
-.dolpress-colour-blue, .dolpress-fg.dolpress-colour-blue { color: #00f; }
-.dolpress-fg.dolpress-colour-yellow { color: #806b00; }
-.dolpress-fg.dolpress-colour-white { color: #fff; }
-.dolpress-fg.dolpress-colour-red { color: #c00; }
-.dolpress-fg.dolpress-colour-green { color: #080; }
-.dolpress-fg.dolpress-colour-cyan { color: #088; }
-.dolpress-bg.dolpress-colour-black { background: #000; }
-
-.dolpress-colour-black { color: #000; }
 .dolpress-colour-blue { color: #00f; }
 .dolpress-colour-green { color: #080; }
 .dolpress-colour-cyan { color: #088; }
@@ -143,6 +134,8 @@
 .dolpress-ma,
 .dolpress-mu { margin: 0 0.25em 0.25em 0; }
 .dolpress-so.dolpress-playing { outline: 3px solid currentColor; outline-offset: 2px; }
+/* Not every theme ships .screen-reader-text; field labels rely on it. */
+.dolpress-document .screen-reader-text,
 .screen-reader-text.dolpress-live {
   position: absolute;
   width: 1px;
@@ -151,7 +144,8 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.dolpress-bk { animation: dolpress-blink 1s step-end infinite; }
+/* WCAG 2.2.2: blinking must stop within five seconds. */
+.dolpress-bk { animation: dolpress-blink 1s step-end 5; }
 
 @keyframes dolpress-blink {
   50% { opacity: 0; }

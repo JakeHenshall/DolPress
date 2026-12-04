@@ -54,8 +54,11 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
   let parseId = 0;
   let autosaveTimer = 0;
   let previewTimer = 0;
+  let renderTimer = 0;
   let previewRequest = 0;
   let modalOpener: HTMLElement | null = null;
+  let lastErrorCount = 0;
+  let lastSaveAnnounced = "saved";
 
   root.innerHTML = `
     <div class="dp-shell">
@@ -78,14 +81,14 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
         </label>
         <div class="dp-rendered" role="region" tabindex="0" aria-label="${esc(boot.strings.rendered)}"></div>
       </div>
-      <div class="dp-status" role="status" aria-atomic="true">
+      <div class="dp-status">
         <span data-stat="mode"></span>
         <span data-stat="cursor"></span>
         <span data-stat="save"></span>
         <span data-stat="parse"></span>
         <span data-stat="size"></span>
       </div>
-      <div class="dp-diags" aria-live="polite" aria-atomic="false"></div>
+      <div class="dp-diags" role="region" aria-label="Diagnostics" tabindex="0"></div>
       <div class="dp-live screen-reader-text" role="status" aria-live="polite"></div>
     </div>
     <div class="dp-modal" hidden>
@@ -120,6 +123,7 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
     diagnostics = event.data.result.diagnostics;
     renderStatus();
     renderDiags();
+    announceDiagChange();
   });
 
   const announce = (text: string) => {
@@ -132,7 +136,14 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
     }
   };
 
-  const setMode = (next: Boot["mode"]) => {
+  const announceDiagChange = () => {
+    const errors = diagnostics.filter((d) => d.severity === "error").length;
+    if (errors === lastErrorCount) return;
+    lastErrorCount = errors;
+    announce(errors === 0 ? "No errors." : `${errors} ${errors === 1 ? "error" : "errors"} in document.`);
+  };
+
+  const setMode = (next: Boot["mode"], persist = true) => {
     mode = next;
     root.querySelector(".dp-shell")?.setAttribute("data-mode", mode);
     root.querySelectorAll<HTMLElement>(".dp-modes [role=tab]").forEach((btn) => {
@@ -141,7 +152,7 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
       btn.setAttribute("aria-selected", active ? "true" : "false");
       btn.tabIndex = active ? 0 : -1;
     });
-    void window.wp?.apiFetch?.({ path: "/dolpress/v1/mode", method: "POST", data: { mode } });
+    if (persist) void window.wp?.apiFetch?.({ path: "/dolpress/v1/mode", method: "POST", data: { mode } });
     if (mode !== "source") void refreshPreview();
     renderStatus();
   };
@@ -165,8 +176,11 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
     previewTimer = window.setTimeout(() => {
       parseId += 1;
       worker?.postMessage({ id: parseId, source, known });
-      if (mode !== "source") void refreshPreview();
     }, 180);
+    if (mode !== "source") {
+      window.clearTimeout(renderTimer);
+      renderTimer = window.setTimeout(() => void refreshPreview(), 800);
+    }
   };
 
   const refreshPreview = async () => {
@@ -184,8 +198,14 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
         renderDiags();
       }
       announce("Preview updated.");
-    } catch {
+    } catch (error) {
       if (request !== previewRequest) return;
+      if ((error as { code?: string })?.code === "dolpress_rate_limited") {
+        // Keep the last good preview and try again shortly.
+        window.clearTimeout(renderTimer);
+        renderTimer = window.setTimeout(() => void refreshPreview(), 5000);
+        return;
+      }
       renderedEl.innerHTML = `<p class="dp-error">${esc("Preview failed. Use safe mode if the editor cannot recover.")}</p><p><a href="${esc(boot.safeModeUrl)}">${esc(boot.strings.recovery)}</a></p>`;
       announce("Preview failed.");
     }
@@ -196,7 +216,8 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
     saveState = "saving";
     renderStatus();
     try {
-      const current = (await window.wp?.apiFetch?.({ url: boot.rest.post, method: "GET" })) as { modified_gmt?: string; content?: { raw?: string } };
+      const editUrl = boot.rest.post + (boot.rest.post.includes("?") ? "&" : "?") + "context=edit";
+      const current = (await window.wp?.apiFetch?.({ url: editUrl, method: "GET" })) as { modified_gmt?: string; content?: { raw?: string } };
       if (current?.modified_gmt && current.modified_gmt !== boot.modifiedGmt && current.content?.raw !== source) {
         saveState = "conflict";
         renderStatus();
@@ -207,13 +228,16 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
         url: asAutosave ? boot.rest.autosave : boot.rest.post,
         method: "POST",
         data: { content: source },
-      })) as { modified_gmt?: string };
-      if (!asAutosave && saved?.modified_gmt) boot.modifiedGmt = saved.modified_gmt;
+      })) as { id?: number; modified_gmt?: string };
+      // A draft autosave by its author updates the post itself (same id).
+      if (saved?.modified_gmt && (!asAutosave || saved.id === boot.postId)) boot.modifiedGmt = saved.modified_gmt;
       saveState = asAutosave ? "autosaved" : "saved";
     } catch {
       saveState = "error";
       announce("Save failed.");
     }
+    if (saveState === "saved" && lastSaveAnnounced !== "saved") announce("Saved.");
+    lastSaveAnnounced = saveState;
     renderStatus();
   };
 
@@ -283,16 +307,31 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
   root.querySelector("[data-action=insert-tree]")?.addEventListener("click", () => insertAtCursor('$TR,"Branch"$\n$ID,2$\n\n$ID,-2$\n'));
   root.querySelector("[data-action=insert-field]")?.addEventListener("click", () => insertAtCursor('$DA,KEY="subtitle"$\n'));
   root.querySelector("[data-action=insert-sprite]")?.addEventListener("click", () => {
-    insertAtCursor("$SP,BI=1$\n");
-    void window.wp?.apiFetch?.({
-      url: boot.rest.bins,
-      method: "POST",
-      data: {
-        postId: boot.postId,
-        bins: [{ num: 1, tag: "line", data: btoa(JSON.stringify({ ops: [{ t: "line", x1: 0, y1: 0, x2: 40, y2: 24, c: 4 }] })) }],
-      },
-    });
+    void insertSprite();
   });
+
+  const insertSprite = async () => {
+    if (!boot.rest.bins || !window.wp?.apiFetch) return;
+    const sep = boot.rest.bins.includes("?") ? "&" : "?";
+    try {
+      // The bins endpoint replaces the whole set, so merge with what exists.
+      const existing = ((await window.wp.apiFetch({ url: `${boot.rest.bins}${sep}postId=${boot.postId}`, method: "GET" })) as {
+        bins?: Array<{ num: number; tag: string; data: string }>;
+      }).bins ?? [];
+      const used = new Set(existing.map((b) => b.num));
+      let num = 1;
+      while (used.has(num)) num += 1;
+      const data = btoa(JSON.stringify({ ops: [{ t: "line", x1: 0, y1: 0, x2: 40, y2: 24, c: 4 }] }));
+      await window.wp.apiFetch({
+        url: boot.rest.bins,
+        method: "POST",
+        data: { postId: boot.postId, bins: [...existing, { num, tag: "line", data }] },
+      });
+      insertAtCursor(`$SP,BI=${num}$\n`);
+    } catch {
+      announce("Could not add sprite.");
+    }
+  };
 
   document.addEventListener("keydown", (event) => {
     const meta = event.metaKey || event.ctrlKey;
@@ -354,7 +393,7 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
     list.innerHTML = items
       .map(
         (c) =>
-          `<button type="button" class="dp-cmd ${c.code === selectedCode ? "is-active" : ""}" data-code="${esc(c.code)}"><strong>${esc(c.code)}</strong> ${esc(c.label)}<span>${esc(c.help)}</span></button>`
+          `<button type="button" class="dp-cmd ${c.code === selectedCode ? "is-active" : ""}" aria-pressed="${c.code === selectedCode ? "true" : "false"}" data-code="${esc(c.code)}"><strong>${esc(c.code)}</strong> ${esc(c.label)}<span>${esc(c.help)}</span></button>`
       )
       .join("");
     renderForm();
@@ -451,7 +490,7 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
     macroUrl: boot.rest.macro,
   });
 
-  setMode(mode);
+  setMode(mode, false); // Initial render: don't write the stored preference back on every load.
   syncFallback();
   scheduleParse();
   renderStatus();

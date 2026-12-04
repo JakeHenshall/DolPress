@@ -98,6 +98,8 @@ final class EditorReplacement {
 		echo '<div id="dolpress-editor-root" class="dolpress-editor-root" data-post-id="' . esc_attr( (string) $post->ID ) . '">';
 		echo '<noscript><p>' . esc_html__( 'DolPress requires JavaScript. Use safe mode to restore the native editor.', 'dolpress' ) . '</p></noscript>';
 		echo '</div>';
-		echo '<textarea id="content" name="content" class="dolpress-source-fallback screen-reader-text">' . esc_textarea( $post->post_content ) . '</textarea>';
+		// Kept for form submission only; `hidden` stops screen readers reaching a
+		// second, unlabeled copy of the source (hidden controls still submit).
+		echo '<textarea id="content" name="content" class="dolpress-source-fallback" hidden>' . esc_textarea( $post->post_content ) . '</textarea>';
 	}
 }

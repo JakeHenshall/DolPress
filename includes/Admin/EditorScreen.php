@@ -42,7 +42,8 @@ final class EditorScreen {
 		$style  = DOLPRESS_PATH . 'assets/dist/editor.css';
 		$ver    = DOLPRESS_VERSION;
 		if ( is_readable( $script ) ) {
-			wp_enqueue_script( 'dolpress-editor', DOLPRESS_URL . 'assets/dist/editor.js', array( 'wp-api-fetch', 'wp-data', 'wp-element' ), $ver, true );
+			// Only apiFetch is used; wp-data/wp-element pulled React onto the screen for nothing.
+			wp_enqueue_script( 'dolpress-editor', DOLPRESS_URL . 'assets/dist/editor.js', array( 'wp-api-fetch' ), $ver, true );
 			wp_script_add_data( 'dolpress-editor', 'strategy', 'defer' );
 		}
 
@@ -52,7 +53,9 @@ final class EditorScreen {
 
 		wp_add_inline_script(
 			'dolpress-editor',
-			'window.dolpressEditor = ' . wp_json_encode( $this->boot_data( $post ) ) . ';',
+			// HEX_TAG/AMP keep author-controlled post_content (e.g. "<!--<script>") from
+			// changing how the browser tokenises the inline script.
+			'window.dolpressEditor = ' . wp_json_encode( $this->boot_data( $post ), JSON_HEX_TAG | JSON_HEX_AMP ) . ';',
 			'before'
 		);
 	}
@@ -83,8 +86,8 @@ final class EditorScreen {
 				'nonce'    => wp_create_nonce( 'wp_rest' ),
 				'preview'  => rest_url( 'dolpress/v1/preview' ),
 				'schema'   => rest_url( 'dolpress/v1/commands' ),
-				'post'     => rest_url( 'wp/v2/' . $this->rest_base( $post ) . '/' . $post->ID ),
-				'autosave' => rest_url( 'wp/v2/' . $this->rest_base( $post ) . '/' . $post->ID . '/autosaves' ),
+				'post'     => rest_url( $this->rest_route( $post ) ),
+				'autosave' => rest_url( $this->rest_route( $post ) . '/autosaves' ),
 				'form'     => rest_url( 'dolpress/v1/form' ),
 				'bins'     => rest_url( 'dolpress/v1/bins' ),
 				'macro'    => rest_url( 'dolpress/v1/macro' ),
@@ -108,12 +111,14 @@ final class EditorScreen {
 		);
 	}
 
-	private function rest_base( \WP_Post $post ): string {
-		$object = get_post_type_object( $post->post_type );
-		if ( $object && ! empty( $object->rest_base ) ) {
-			return (string) $object->rest_base;
+	private function rest_route( \WP_Post $post ): string {
+		// Core resolves rest_base/rest_namespace (falling back to the post type
+		// name, not name + "s"), so custom post types get the right endpoint.
+		$route = rest_get_route_for_post( $post );
+		if ( '' !== $route ) {
+			return ltrim( $route, '/' );
 		}
 
-		return $post->post_type . 's';
+		return 'wp/v2/' . $post->post_type . '/' . $post->ID;
 	}
 }

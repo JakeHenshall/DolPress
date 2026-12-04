@@ -129,7 +129,7 @@ final class DocumentController {
 		$bins = array();
 		$max  = (int) $this->settings->get( 'max_media_count', 40 );
 		foreach ( array_slice( $raw, 0, $max ) as $item ) {
-			if ( ! is_array( $item ) ) {
+			if ( ! is_array( $item ) || ! is_scalar( $item['data'] ?? '' ) || ! is_scalar( $item['tag'] ?? '' ) ) {
 				continue;
 			}
 			$data   = (string) ( $item['data'] ?? '' );

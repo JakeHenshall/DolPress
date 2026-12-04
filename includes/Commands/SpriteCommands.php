@@ -94,7 +94,7 @@ final class SpriteCommand extends AbstractCommand {
 	private function import_ptr( string $ptr, RenderContext $context ): ?array {
 		$parts = array_map( 'trim', explode( ',', $ptr ) );
 		$id    = is_numeric( $parts[0] ) ? (int) $parts[0] : 0;
-		if ( $id < 1 || ! $context->can_view_attachment( $id ) ) {
+		if ( $id < 1 || ! $context->can_view_attachment( $id ) || ! $context->consume_media() ) {
 			return null;
 		}
 

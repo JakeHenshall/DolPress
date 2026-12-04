@@ -325,6 +325,7 @@ final class HexCommand extends AbstractCommand {
 		if ( ! empty( $arguments['BI'] ) ) {
 			$bin  = $this->bins->get( $context->post_id, (int) $arguments['BI'] );
 			$data = is_array( $bin ) ? (string) $bin['data'] : '';
+			$context->note_dependency( 'bin', (int) $arguments['BI'] );
 		} elseif ( ! empty( $arguments['KEY'] ) ) {
 			$key = (string) $arguments['KEY'];
 			if ( ! $this->settings->is_meta_key_allowed( $key ) ) {

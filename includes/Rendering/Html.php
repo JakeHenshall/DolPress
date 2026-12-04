@@ -41,6 +41,11 @@ final class Html {
 	 * @return array<string, array<string, bool>>
 	 */
 	public static function allowed_tags(): array {
+		static $tags = null;
+		if ( is_array( $tags ) ) {
+			return $tags;
+		}
+
 		$common = array(
 			'class' => true,
 			'id'    => true,
@@ -99,8 +104,28 @@ final class Html {
 			'orient'       => true,
 		);
 
-		return array(
-			'div'        => $common + array( 'role' => true ) + $data,
+		// ARIA must survive kses or menus, breadcrumbs, comment forms and
+		// sprites lose their accessible names and states.
+		$aria = array(
+			'role'             => true,
+			'aria-label'       => true,
+			'aria-labelledby'  => true,
+			'aria-describedby' => true,
+			'aria-current'     => true,
+			'aria-hidden'      => true,
+			'aria-expanded'    => true,
+			'aria-controls'    => true,
+			'aria-haspopup'    => true,
+			'aria-required'    => true,
+			'aria-invalid'     => true,
+			'aria-live'        => true,
+		);
+
+		$common += $aria;
+		$svg    += $aria;
+
+		$tags = array(
+			'div'        => $common + $data,
 			'span'       => $common + $data + array( 'style' => true ),
 			'p'          => $common + array( 'style' => true ),
 			'br'         => $common,
@@ -114,6 +139,7 @@ final class Html {
 			),
 			'button'     => $common + array( 'type' => true ) + $data,
 			'strong'     => $common,
+			'small'      => $common,
 			'em'         => $common,
 			'code'       => $common,
 			'pre'        => $common,
@@ -122,13 +148,15 @@ final class Html {
 			'li'         => $common,
 			'nav'        => $common + array( 'aria-label' => true ),
 			'img'        => $common + array(
-				'src'     => true,
-				'alt'     => true,
-				'width'   => true,
-				'height'  => true,
-				'loading' => true,
-				'srcset'  => true,
-				'sizes'   => true,
+				'src'           => true,
+				'alt'           => true,
+				'width'         => true,
+				'height'        => true,
+				'loading'       => true,
+				'decoding'      => true,
+				'fetchpriority' => true,
+				'srcset'        => true,
+				'sizes'         => true,
 			),
 			'figure'     => $common,
 			'figcaption' => $common,
@@ -140,17 +168,22 @@ final class Html {
 			'h4'         => $common,
 			'time'       => $common + array( 'datetime' => true ),
 			'form'       => $common + array(
-				'action' => true,
-				'method' => true,
-				'id'     => true,
+				'action'     => true,
+				'method'     => true,
+				'id'         => true,
+				'novalidate' => true,
 			) + $data,
 			'input'      => $common + array(
-				'type'      => true,
-				'name'      => true,
-				'value'     => true,
-				'id'        => true,
-				'checked'   => true,
-				'maxlength' => true,
+				'type'         => true,
+				'name'         => true,
+				'value'        => true,
+				'id'           => true,
+				'checked'      => true,
+				'maxlength'    => true,
+				'size'         => true,
+				'required'     => true,
+				'autocomplete' => true,
+				'placeholder'  => true,
 			),
 			'select'     => $common + array(
 				'name' => true,
@@ -161,10 +194,12 @@ final class Html {
 				'selected' => true,
 			),
 			'textarea'   => $common + array(
-				'name' => true,
-				'id'   => true,
-				'rows' => true,
-				'cols' => true,
+				'name'      => true,
+				'id'        => true,
+				'rows'      => true,
+				'cols'      => true,
+				'maxlength' => true,
+				'required'  => true,
 			),
 			'label'      => $common + array( 'for' => true ),
 			'article'    => $common,
@@ -184,5 +219,7 @@ final class Html {
 			'defs'       => $svg,
 			'marker'     => $svg,
 		);
+
+		return $tags;
 	}
 }

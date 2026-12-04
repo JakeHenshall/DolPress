@@ -339,6 +339,11 @@ final class LinkCommand extends AbstractCommand {
 			return '';
 		}
 
+		// Slug lookups hit the database; spend the document query budget.
+		if ( ! $context->consume_query() ) {
+			return '';
+		}
+
 		if ( function_exists( 'get_page_by_path' ) ) {
 			$page = get_page_by_path( sanitize_title( $target ) );
 			if ( $page instanceof \WP_Post && $context->can_view_post( $page->ID ) ) {
@@ -353,6 +358,7 @@ final class LinkCommand extends AbstractCommand {
 					'post_type'      => 'any',
 					'post_status'    => 'publish',
 					'posts_per_page' => 1,
+					'no_found_rows'  => true,
 				)
 			);
 			$match = $found[0] ?? null;
@@ -573,7 +579,7 @@ final class ImageCommand extends AbstractCommand {
 
 	public function render( array $arguments, array $flags, RenderContext $context ): string {
 		$id = (int) ( $arguments['ID'] ?? 0 );
-		if ( $id < 1 || ! $context->can_view_attachment( $id ) ) {
+		if ( $id < 1 || ! $context->can_view_attachment( $id ) || ! $context->consume_media() ) {
 			return '';
 		}
 

@@ -26,6 +26,9 @@ final class Cache {
 	public function register(): void {
 		add_action( 'save_post', array( $this, 'invalidate_post' ) );
 		add_action( 'deleted_post', array( $this, 'invalidate_post' ) );
+		// Attachments never fire save_post; alt text and files change here.
+		add_action( 'edit_attachment', fn() => $this->bump( 'attachment' ) );
+		add_action( 'delete_attachment', fn() => $this->bump( 'attachment' ) );
 		add_action( 'edited_term', fn() => $this->bump( 'term' ) );
 		add_action( 'created_term', fn() => $this->bump( 'term' ) );
 		add_action( 'delete_term', fn() => $this->bump( 'term' ) );
@@ -33,6 +36,8 @@ final class Cache {
 		add_action( 'comment_post', fn() => $this->bump( 'comment' ) );
 		add_action( 'edit_comment', fn() => $this->bump( 'comment' ) );
 		add_action( 'deleted_comment', fn() => $this->bump( 'comment' ) );
+		// Approving or unapproving from moderation does not fire edit_comment.
+		add_action( 'transition_comment_status', fn() => $this->bump( 'comment' ) );
 		add_action( 'profile_update', fn() => $this->bump( 'user' ) );
 		add_action( 'added_post_meta', array( $this, 'on_post_meta' ), 10, 4 );
 		add_action( 'updated_post_meta', array( $this, 'on_post_meta' ), 10, 4 );
@@ -122,7 +127,8 @@ final class Cache {
 			return;
 		}
 
-		if ( in_array( $option, array( 'blogname', 'blogdescription', 'site_icon', 'home', 'siteurl' ), true ) ) {
+		// custom_logo lives in theme_mods_<stylesheet>.
+		if ( in_array( $option, array( 'blogname', 'blogdescription', 'site_icon', 'home', 'siteurl' ), true ) || str_starts_with( $option, 'theme_mods_' ) ) {
 			$this->bump( 'option' );
 		}
 	}
@@ -173,7 +179,19 @@ final class Cache {
 	 * @return list<string>
 	 */
 	private function dependency_types( array $dependencies ): array {
-		$types   = array_values( array_intersect( array_keys( $dependencies ), self::DEPENDENCY_TYPES ) );
+		$types = array_values( array_intersect( array_keys( $dependencies ), self::DEPENDENCY_TYPES ) );
+
+		// Meta dependencies are tracked per key: on_post_meta() bumps
+		// "meta:<key>", so the hash must include those counters or edits to a
+		// public field (e.g. via the /form endpoint) never invalidate the cache.
+		if ( isset( $dependencies['meta'] ) && is_array( $dependencies['meta'] ) ) {
+			$types = array_values( array_diff( $types, array( 'meta' ) ) );
+			foreach ( $dependencies['meta'] as $meta_key ) {
+				$key     = sanitize_key( (string) $meta_key );
+				$types[] = ( '' === $key || strlen( $key ) > 64 ) ? 'meta' : 'meta:' . $key;
+			}
+		}
+
 		$types[] = 'option';
 		$types   = array_values( array_unique( $types ) );
 		sort( $types );
