@@ -20,6 +20,7 @@ use Nought\DolPress\Contracts\ParserInterface;
 use Nought\DolPress\Contracts\RendererInterface;
 use Nought\DolPress\Parser\Parser;
 use Nought\DolPress\Rendering\Cache;
+use Nought\DolPress\Rendering\Excerpt;
 use Nought\DolPress\Rendering\Frontend;
 use Nought\DolPress\Rendering\Renderer;
 use Nought\DolPress\Rest\CommandSchemaController;
@@ -44,7 +45,8 @@ final class Plugin {
 		private readonly Cache $cache,
 		private readonly PreviewController $preview_controller,
 		private readonly CommandSchemaController $schema_controller,
-		private readonly DocumentController $document_controller
+		private readonly DocumentController $document_controller,
+		private readonly Excerpt $excerpt
 	) {}
 
 	public static function boot(): self {
@@ -75,7 +77,8 @@ final class Plugin {
 			$cache,
 			new PreviewController( $settings, $renderer, $parser ),
 			new CommandSchemaController( $commands ),
-			new DocumentController( $settings, $bins, $actions )
+			new DocumentController( $settings, $bins, $actions ),
+			new Excerpt( $settings, $parser )
 		);
 
 		return self::$instance;
@@ -93,6 +96,7 @@ final class Plugin {
 		$this->editor_replacement->register();
 		$this->editor_screen->register();
 		$this->frontend->register();
+		$this->excerpt->register();
 		$this->cache->register();
 		$this->preview_controller->register();
 		$this->schema_controller->register();
