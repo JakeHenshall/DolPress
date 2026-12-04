@@ -76,7 +76,9 @@ export function bindDocumentActions(
     if (action === "preview") window.open(window.location.href, "_blank", "noopener");
     if (action === "jump") {
       const target = button.getAttribute("data-dolpress-target");
-      const el = target ? document.getElementById(target) : null;
+      // Anchor ids repeat when several documents share a page (archives), so
+      // prefer the target inside this document before falling back page-wide.
+      const el = target ? root.querySelector<HTMLElement>(`#${CSS.escape(target)}`) || document.getElementById(target) : null;
       if (el) {
         el.scrollIntoView({ behavior: scrollBehavior });
         // Move keyboard/screen-reader focus with the viewport.

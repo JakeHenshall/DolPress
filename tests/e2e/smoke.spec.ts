@@ -51,11 +51,20 @@ test( "published DolPress source renders on the frontend", async ( { page } ) =>
 	await expect( page.locator( ".dolpress-document" ) ).toContainText( "DolPress launch verification" );
 } );
 
-test( "unrelated pages do not load DolPress frontend assets", async ( { page } ) => {
+test( "archives render DolPress documents instead of source", async ( { page } ) => {
+	// The blog index lists the fixture post; it must not leak `$TX,...$` syntax.
+	await page.goto( `${base}/` );
+	const document = page.locator( `.dolpress-document[data-dolpress-post="${postId}"]` );
+	await expect( document ).toContainText( "DolPress launch verification" );
+	await expect( page.locator( "body" ) ).not.toContainText( "$TX," );
+} );
+
+test( "pages without DolPress documents do not load its frontend assets", async ( { page } ) => {
 	const dolpressAssets: string[] = [];
 	page.on( "request", ( request ) => {
 		if ( request.url().includes( "/plugins/dolpress/assets/dist/frontend" ) ) dolpressAssets.push( request.url() );
 	} );
-	await page.goto( `${base}/` );
+	// A search with no results has no posts in the main query.
+	await page.goto( `${base}/?s=dolpress-no-such-term-${ Date.now() }` );
 	expect( dolpressAssets ).toEqual( [] );
 } );
