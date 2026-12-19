@@ -9,6 +9,9 @@ document.querySelectorAll<HTMLElement>(".dolpress-document").forEach((root) => {
       root.querySelector<HTMLElement>("[data-dolpress-post]")?.getAttribute("data-dolpress-post") ||
       "0"
   );
+  // Messages come from dolpressFront.strings inside bindDocumentActions.
+  // toggle-source and preview render as plain text outside the editor, so
+  // there is no toggleSource handler here.
   bindDocumentActions(root, {
     postId,
     formUrl: front ? `${front.rest}form` : undefined,

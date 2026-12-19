@@ -149,11 +149,36 @@ final class Frontend {
 				'dolpress-frontend',
 				'dolpressFront',
 				array(
-					'rest'  => esc_url_raw( rest_url( 'dolpress/v1/' ) ),
-					'nonce' => wp_create_nonce( 'wp_rest' ),
+					'rest'    => esc_url_raw( rest_url( 'dolpress/v1/' ) ),
+					'nonce'   => wp_create_nonce( 'wp_rest' ),
+					'strings' => self::strings(),
 				)
 			);
 		}
+	}
+
+	/**
+	 * Messages the frontend runtime announces to screen readers.
+	 *
+	 * @return array<string, string>
+	 */
+	public static function strings(): array {
+		return array(
+			/* translators: Announced after document fields were saved. */
+			'saved'        => __( 'Saved.', 'dolpress' ),
+			/* translators: Announced when saving document fields failed. */
+			'saveFailed'   => __( 'Save failed.', 'dolpress' ),
+			/* translators: Announced after a document macro ran. */
+			'done'         => __( 'Done.', 'dolpress' ),
+			/* translators: Announced when a document macro failed. */
+			'actionFailed' => __( 'Action failed.', 'dolpress' ),
+			/* translators: Confirmation prompt for a pop-up macro button that has no label. */
+			'confirm'      => __( 'Continue?', 'dolpress' ),
+			/* translators: Announced when a song starts playing. */
+			'playing'      => __( 'Playing song.', 'dolpress' ),
+			/* translators: Announced when a song string has no notes to play. */
+			'noNotes'      => __( 'Song has no playable notes.', 'dolpress' ),
+		);
 	}
 
 	private function fallback( string $source, int $post_id ): string {

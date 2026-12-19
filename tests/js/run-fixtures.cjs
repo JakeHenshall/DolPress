@@ -76,3 +76,4 @@ function matchTree(nodes, expected) {
     return true;
   });
 }
+require("./song.test.cjs");
