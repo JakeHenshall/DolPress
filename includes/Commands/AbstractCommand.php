@@ -39,8 +39,12 @@ abstract class AbstractCommand implements CommandInterface {
 		$index         = 0;
 
 		foreach ( $flags as $flag ) {
-			if ( ! in_array( $flag, $allowed_flags, true ) ) {
-				$diagnostics[] = $this->diag( 'W_BAD_FLAG', sprintf( 'Unknown flag +%s on $%s$.', $flag, $this->code() ), 'warning' );
+			// Native minus flags ("-UL") turn off a flag that is on by default;
+			// they are valid wherever the plus form is.
+			$sign = str_starts_with( $flag, '-' ) ? '-' : '+';
+			$name = ltrim( $flag, '+-' );
+			if ( ! in_array( $name, $allowed_flags, true ) ) {
+				$diagnostics[] = $this->diag( 'W_BAD_FLAG', sprintf( 'Unknown flag %s%s on $%s$.', $sign, $name, $this->code() ), 'warning' );
 			}
 		}
 
@@ -106,6 +110,23 @@ abstract class AbstractCommand implements CommandInterface {
 			'arguments'   => $out,
 			'diagnostics' => $diagnostics,
 		);
+	}
+
+	/**
+	 * Resolves a native flag that may be on by default: "+X" (or "X") turns
+	 * it on, "-X" turns it off, absent keeps the command's default.
+	 *
+	 * @param list<string> $flags
+	 */
+	protected static function flag( array $flags, string $name, bool $default = false ): bool {
+		if ( in_array( '-' . $name, $flags, true ) ) {
+			return false;
+		}
+		if ( in_array( $name, $flags, true ) || in_array( '+' . $name, $flags, true ) ) {
+			return true;
+		}
+
+		return $default;
 	}
 
 	/**
