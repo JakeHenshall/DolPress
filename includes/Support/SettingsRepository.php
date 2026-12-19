@@ -57,11 +57,25 @@ final class SettingsRepository {
 	}
 
 	/**
-	 * @param array<string, mixed> $input
+	 * @param mixed $input
 	 * @return array<string, mixed>
 	 */
 	public function sanitise_from_request( $input ): array {
-		return SettingsSanitizer::sanitise( $input, array( $this, 'is_public_post_type' ) );
+		// A request that leaves a limit out (an older form, a partial
+		// update_option call) keeps the stored value instead of the default.
+		if ( is_array( $input ) ) {
+			$current = $this->all();
+			foreach ( array_keys( SettingsSanitizer::LIMITS ) as $key ) {
+				if ( ! array_key_exists( $key, $input ) && isset( $current[ $key ] ) ) {
+					$input[ $key ] = $current[ $key ];
+				}
+			}
+		}
+
+		$clean       = SettingsSanitizer::sanitise( $input, array( $this, 'is_public_post_type' ) );
+		$this->cache = null;
+
+		return $clean;
 	}
 
 	public function is_enabled_post_type( string $type ): bool {

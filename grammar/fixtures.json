@@ -78,5 +78,18 @@
   {"name":"indent","source":"$ID,2$","diagnostics":[],"tree":[{"type":"command","code":"ID","arguments":[{"value":2,"kind":"number"}]}]},
   {"name":"soft-break","source":"$SR$","diagnostics":[],"tree":[{"type":"command","code":"SR"}]},
   {"name":"tab","source":"$TB$","diagnostics":[],"tree":[{"type":"command","code":"TB"}]},
-  {"name":"page-break","source":"$PB$","diagnostics":[],"tree":[{"type":"command","code":"PB"}]}
+  {"name":"page-break","source":"$PB$","diagnostics":[],"tree":[{"type":"command","code":"PB"}]},
+  {"name":"stray-quote-recovers-at-dollar","source":"$TX,\"oops$ more $CR$","diagnostics":[{"code":"E_UNTERMINATED_STRING","line":1,"column":10}],"tree":[{"type":"command","code":"TX","arguments":[{"name":"","value":"oops","kind":"string"}]},{"type":"text","value":" more "},{"type":"command","code":"CR"}]},
+  {"name":"stray-quote-escaped-dollar","source":"$TX,\"a\\$b","diagnostics":[{"code":"E_UNTERMINATED_STRING"},{"code":"E_UNTERMINATED"}],"tree":[{"type":"command","code":"TX","arguments":[{"name":"","value":"a$b","kind":"string"}]}]},
+  {"name":"lowercase-close","source":"$TR,\"t\"$x$/tr$","diagnostics":[],"tree":[{"type":"command","code":"TR","children":[{"type":"text","value":"x"}]}]},
+  {"name":"recover-after-bad-body","source":"$CR hello$ after","diagnostics":[{"code":"E_UNTERMINATED"}],"tree":[{"type":"command","code":"CR"},{"type":"text","value":" after"}]},
+  {"name":"recover-after-bad-separator","source":"$TX-CX,\"a\"$ b","diagnostics":[{"code":"E_UNTERMINATED"}],"tree":[{"type":"command","code":"TX"},{"type":"text","value":" b"}]},
+  {"name":"empty-flag","source":"$TX+$","diagnostics":[{"code":"E_BAD_FLAG"}],"tree":[{"type":"command","code":"TX","flags":[]}]},
+  {"name":"bad-close-code","source":"$/1$x","diagnostics":[{"code":"E_CLOSE_CODE"}],"tree":[{"type":"command","code":"??","malformed":true},{"type":"text","value":"x"}]},
+  {"name":"unterminated-close","source":"$TR,\"t\"$x$/TR","diagnostics":[{"code":"E_UNTERMINATED"}],"tree":[{"type":"command","code":"TR","children":[{"type":"text","value":"x"}]}]},
+  {"name":"lone-cr-line","source":"A\rB$ZZ$","diagnostics":[{"code":"W_UNKNOWN_COMMAND","line":2,"column":2}],"tree":[{"type":"text","value":"A\rB"},{"type":"command","code":"ZZ","unknown":true}]},
+  {"name":"crlf-line","source":"A\r\nB$ZZ$","diagnostics":[{"code":"W_UNKNOWN_COMMAND","line":2,"column":2}],"tree":[{"type":"text","value":"A\r\nB"},{"type":"command","code":"ZZ","unknown":true}]},
+  {"name":"unicode-column","source":"é$ZZ$","diagnostics":[{"code":"W_UNKNOWN_COMMAND","line":1,"column":2}],"tree":[{"type":"text","value":"é"},{"type":"command","code":"ZZ","unknown":true}]},
+  {"name":"astral-column","source":"😀$ZZ$","diagnostics":[{"code":"W_UNKNOWN_COMMAND","line":1,"column":3}],"tree":[{"type":"text","value":"😀"},{"type":"command","code":"ZZ","unknown":true}]},
+  {"name":"indent-tree-named-delta","source":"$TR,\"t\"$$ID,DELTA=2$x$ID,DELTA=-2$y","diagnostics":[],"tree":[{"type":"command","code":"TR","children":[{"type":"command","code":"ID"},{"type":"text","value":"x"},{"type":"command","code":"ID"}]},{"type":"text","value":"y"}]}
 ]

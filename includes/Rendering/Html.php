@@ -184,10 +184,12 @@ final class Html {
 				'required'     => true,
 				'autocomplete' => true,
 				'placeholder'  => true,
+				'disabled'     => true,
 			),
 			'select'     => $common + array(
-				'name' => true,
-				'id'   => true,
+				'name'     => true,
+				'id'       => true,
+				'disabled' => true,
 			),
 			'option'     => $common + array(
 				'value'    => true,

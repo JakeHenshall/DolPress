@@ -4,6 +4,9 @@ declare global {
   }
 }
 
+// Mirrors ActionRegistry::BUILTINS; anything else is a plugin macro.
+const BUILTIN_ACTIONS = new Set(["top", "print", "toggle-source", "preview", "jump", "url", "toggle-tree", "submit-form"]);
+
 let sharedAudioCtx: AudioContext | null = null;
 
 function audioContext(): AudioContext | null {
@@ -101,9 +104,13 @@ export function bindDocumentActions(
         void submitForm(formEl, opts.postId, opts.formUrl);
       }
     }
-    const named = button.getAttribute("data-dolpress-lc");
+    // A plugin macro, either as the action itself ($MA,...,ACTION="name"$) or
+    // as a left-click hook (LC=). The server checks the allowlist again.
+    const named = (action && !BUILTIN_ACTIONS.has(action) ? action : null) || button.getAttribute("data-dolpress-lc");
     if (named && opts.macroUrl && opts.postId) {
-      postJson(opts.macroUrl, { postId: opts.postId, name: named }).catch(() => announceFront("Action failed."));
+      postJson(opts.macroUrl, { postId: opts.postId, name: named })
+        .then(() => announceFront("Done."))
+        .catch(() => announceFront("Action failed."));
     }
   });
 

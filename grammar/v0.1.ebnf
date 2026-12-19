@@ -23,6 +23,7 @@ tree = paired_open grammar paired_close
 (* Commands never evaluate expressions. Arguments are data. *)
 (* Unknown commands remain in the AST and are not executed. *)
 (* A malformed command recovers at the next '$' and parsing continues. *)
+(* An unterminated string ends at its first unescaped "$" and parsing resumes there. *)
 (* Line endings CR, LF, and CRLF are accepted. Columns are 1-based. *)
 (* Unclosed $TR$ is valid; indent $ID$ attaches the tree body. *)
 (* Grammar version is independent of plugin version: 0.2 *)

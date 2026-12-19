@@ -44,6 +44,22 @@ final class RenderContext {
 	/** @var array<string, int> */
 	public array $anchor_ids = array();
 
+	private ?bool $can_edit = null;
+
+	/**
+	 * Whether the viewer may use editor-only controls (field saving, plugin
+	 * macros). Only anonymous renders are cached, and an anonymous viewer can
+	 * never edit, so output that depends on this never leaks between users.
+	 */
+	public function can_edit(): bool {
+		if ( null === $this->can_edit ) {
+			$this->can_edit = $this->is_editor
+				|| ( $this->user_id > 0 && $this->post_id > 0 && function_exists( 'current_user_can' ) && current_user_can( 'edit_post', $this->post_id ) );
+		}
+
+		return $this->can_edit;
+	}
+
 	public static function for_post( int $post_id, bool $is_preview = false, bool $is_editor = false ): self {
 		$user_id = function_exists( 'get_current_user_id' ) ? (int) get_current_user_id() : 0;
 

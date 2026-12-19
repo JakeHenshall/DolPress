@@ -41,7 +41,9 @@ final class Renderer implements RendererInterface {
 			$diagnostics[] = new Diagnostic( 'warning', 'W_RENDER_SLOW', 'Render exceeded the time budget.', 1, 1, 0, 0 );
 		}
 
-		if ( $style->has_form && $context->post_id > 0 ) {
+		// Only people who can save the fields get a form and a Save button;
+		// visitors see the stored values read-only.
+		if ( $style->has_form && $context->post_id > 0 && $context->can_edit() ) {
 			$html = sprintf(
 				'<form class="dolpress-form" method="post" data-dolpress-post="%d">%s<button type="submit" class="dolpress-form__submit" data-dolpress-action="submit-form">%s</button></form>',
 				$context->post_id,

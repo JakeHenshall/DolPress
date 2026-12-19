@@ -27,11 +27,25 @@ final class GrammarFixtureTest extends TestCase {
 		$result = $parser->parse( (string) $fixture['source'] );
 		$codes  = array_map( static fn( $item ) => $item->code, $result->diagnostics );
 
+		// Diagnostics must match exactly: unexpected ones fail too.
+		$want = array_map( static fn( $item ) => $item['code'], $fixture['diagnostics'] );
+		sort( $codes );
+		sort( $want );
+		$this->assertSame( $want, $codes, $fixture['name'] . ' diagnostics' );
+
 		foreach ( $fixture['diagnostics'] as $expected ) {
-			$this->assertContains( $expected['code'], $codes, $fixture['name'] );
+			if ( ! isset( $expected['line'] ) ) {
+				continue;
+			}
+			foreach ( $result->diagnostics as $got ) {
+				if ( $got->code === $expected['code'] ) {
+					$this->assertSame( array( $expected['line'], $expected['column'] ), array( $got->line, $got->column ), $fixture['name'] . ' position' );
+					break;
+				}
+			}
 		}
 
-			$this->assertTrue(
+		$this->assertTrue(
 			$this->match_tree( $result->document->children, $fixture['tree'] ),
 			$fixture['name'] . ' AST mismatch: ' . json_encode( $this->simplify( $result->document ) )
 		);
@@ -82,6 +96,9 @@ final class GrammarFixtureTest extends TestCase {
 					return false;
 				}
 				if ( isset( $want['value'] ) && $want['value'] !== $node->value ) {
+					return false;
+				}
+				if ( isset( $want['line'] ) && array( $want['line'], $want['column'] ) !== array( $node->line, $node->column ) ) {
 					return false;
 				}
 				continue;

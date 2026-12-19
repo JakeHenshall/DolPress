@@ -73,11 +73,12 @@ final class DataCommand extends AbstractCommand {
 		$len = (int) ( $arguments['LEN'] ?? 40 );
 
 		return sprintf(
-			'<label class="dolpress-da"><span class="screen-reader-text">%s</span><input type="text" name="%s" value="%s" maxlength="%d" class="dolpress-da__input" /></label>',
+			'<label class="dolpress-da"><span class="screen-reader-text">%s</span><input type="text" name="%s" value="%s" maxlength="%d" class="dolpress-da__input"%s /></label>',
 			esc_attr( $key ),
 			esc_attr( $key ),
 			esc_attr( $value ),
-			$len
+			$len,
+			$context->can_edit() ? '' : ' disabled'
 		);
 	}
 }
@@ -135,9 +136,10 @@ final class CheckBoxCommand extends AbstractCommand {
 		$label = Html::text( (string) ( $arguments['TEXT'] ?? $key ) );
 
 		return sprintf(
-			'<label class="dolpress-cb"><input type="checkbox" name="%s" value="1" %s /> %s</label>',
+			'<label class="dolpress-cb"><input type="checkbox" name="%s" value="1"%s%s /> %s</label>',
 			esc_attr( $key ),
-			$checked ? 'checked' : '',
+			$checked ? ' checked' : '',
+			$context->can_edit() ? '' : ' disabled',
 			$label
 		);
 	}
@@ -203,7 +205,7 @@ final class ListCommand extends AbstractCommand {
 			$opts .= '<option value="' . esc_attr( $choice ) . '"' . $sel . '>' . Html::text( $choice ) . '</option>';
 		}
 
-		return '<label class="dolpress-ls"><span class="screen-reader-text">' . esc_html( $key ) . '</span><select name="' . esc_attr( $key ) . '">' . $opts . '</select></label>';
+		return '<label class="dolpress-ls"><span class="screen-reader-text">' . esc_html( $key ) . '</span><select name="' . esc_attr( $key ) . '"' . ( $context->can_edit() ? '' : ' disabled' ) . '>' . $opts . '</select></label>';
 	}
 }
 
@@ -258,7 +260,8 @@ final class MenuValCommand extends AbstractCommand {
 
 	public function render( array $arguments, array $flags, RenderContext $context ): string {
 		$action = ActionRegistry::sanitise_name( (string) ( $arguments['ACTION'] ?? 'top' ) );
-		if ( '' === $action || ! $this->actions->is_allowed( $action ) ) {
+		// Plugin macros run through an editor-only endpoint, so visitors get text.
+		if ( '' === $action || ! $this->actions->is_allowed( $action ) || ( ! $this->actions->is_builtin( $action ) && ! $context->can_edit() ) ) {
 			return Html::text( (string) ( $arguments['TEXT'] ?? '' ) );
 		}
 

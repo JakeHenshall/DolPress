@@ -123,6 +123,9 @@ final class Parser implements ParserInterface {
 
 			++$commands;
 			if ( $commands > $max_cmds ) {
+				if ( $commands > $max_cmds + 1 ) {
+					continue;
+				}
 				$diagnostics[] = new Diagnostic(
 					'error',
 					'E_COMMAND_LIMIT',

@@ -277,6 +277,7 @@ final class Decoder {
 		$len   = strlen( $bin );
 		$i     = 0;
 		$guard = 0;
+		$color = 7;
 
 		while ( $i < $len && $guard < 512 ) {
 			++$guard;
@@ -440,12 +441,51 @@ final class Decoder {
 			}
 
 			if ( self::SPT_MESH === $type || self::SPT_SHIFTABLE_MESH === $type ) {
+				// CSpriteMeshU8s: vertex_cnt, tri_cnt, then CD3I32 vertices (12
+				// bytes) and CMeshTri triangles (colour + 3 vertex numbers, 16
+				// bytes). The shiftable form adds an x, y, z offset first.
+				$shiftable = self::SPT_SHIFTABLE_MESH === $type;
+				$head      = $shiftable ? 24 : 12;
+				$vcount    = max( 0, $this->i32( $bin, $i + ( $shiftable ? 16 : 4 ) ) );
+				$tcount    = max( 0, $this->i32( $bin, $i + ( $shiftable ? 20 : 8 ) ) );
+				$size      = $head + ( $vcount * 12 ) + ( $tcount * 16 );
+				if ( $i + $size > $len ) {
+					break; // Truncated element: nothing after it can be trusted.
+				}
+
+				$dx    = $shiftable ? $this->i32( $bin, $i + 4 ) : 0;
+				$dy    = $shiftable ? $this->i32( $bin, $i + 8 ) : 0;
+				$verts = $i + $head;
+				$tris  = $verts + ( $vcount * 12 );
+				// Flat projection (x, y); z only orders depth natively.
+				$limit = min( $tcount, 256 );
+				for ( $t = 0; $t < $limit; $t++ ) {
+					$at  = $tris + ( $t * 16 );
+					$pts = array();
+					foreach ( array( 4, 8, 12 ) as $slot ) {
+						$num = $this->i32( $bin, $at + $slot );
+						if ( $num < 0 || $num >= $vcount ) {
+							continue 2;
+						}
+						$pts[] = array( $this->i32( $bin, $verts + ( $num * 12 ) ) + $dx, $this->i32( $bin, $verts + ( $num * 12 ) + 4 ) + $dy );
+					}
+					$ops[] = array(
+						't' => 'color',
+						'c' => $this->i32( $bin, $at ) & 0xF,
+					);
+					$ops[] = array(
+						't'      => 'polyline',
+						'pts'    => array( $pts[0], $pts[1], $pts[2], $pts[0] ),
+						'closed' => true,
+					);
+				}
+				// Triangle colours are local to the mesh.
 				$ops[] = array(
-					't' => 'mesh',
-					'w' => 32,
-					'h' => 32,
+					't' => 'color',
+					'c' => $color,
 				);
-				break;
+				$i    += $size;
+				continue;
 			}
 
 			if ( self::SPT_POLYPT === $type ) {

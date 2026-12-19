@@ -79,6 +79,9 @@ final class EditorScreen {
 			'settings'     => array(
 				'strictDiagnostics' => (bool) $this->settings->get( 'strict_diagnostics', false ),
 				'maxSourceBytes'    => (int) $this->settings->get( 'max_source_bytes', 102400 ),
+				'maxTokenCount'     => (int) $this->settings->get( 'max_token_count', 20000 ),
+				'maxCommandCount'   => (int) $this->settings->get( 'max_command_count', 200 ),
+				'maxNestingDepth'   => (int) $this->settings->get( 'max_nesting_depth', 8 ),
 			),
 			'commands'     => $this->commands->schemas(),
 			'rest'         => array(
@@ -96,17 +99,21 @@ final class EditorScreen {
 				'edit'    => current_user_can( 'edit_post', $post->ID ),
 				'publish' => current_user_can( 'publish_post', $post->ID ),
 			),
-			'safeModeUrl'  => $this->safe_mode->bypass_url( $post->ID ),
+			// Safe mode is honoured for administrators only (SafeMode::is_request_safe),
+			// so nobody else is shown a link that would do nothing.
+			'safeModeUrl'  => current_user_can( 'manage_options' ) ? $this->safe_mode->bypass_url( $post->ID ) : '',
 			'previewUrl'   => get_preview_post_link( $post ),
 			'workerUrl'    => DOLPRESS_URL . 'assets/dist/parser-worker.js',
 			'strings'      => array(
-				'source'   => __( 'Source', 'dolpress' ),
-				'rendered' => __( 'Rendered', 'dolpress' ),
-				'split'    => __( 'Split', 'dolpress' ),
-				'save'     => __( 'Save', 'dolpress' ),
-				'preview'  => __( 'Preview', 'dolpress' ),
-				'palette'  => __( 'Insert command', 'dolpress' ),
-				'recovery' => __( 'Open native editor (safe mode)', 'dolpress' ),
+				'source'        => __( 'Source', 'dolpress' ),
+				'rendered'      => __( 'Rendered', 'dolpress' ),
+				'split'         => __( 'Split', 'dolpress' ),
+				'save'          => __( 'Save', 'dolpress' ),
+				'preview'       => __( 'Preview', 'dolpress' ),
+				'palette'       => __( 'Insert command', 'dolpress' ),
+				'recovery'      => __( 'Open native editor (safe mode)', 'dolpress' ),
+				/* translators: %d: number of structural errors in the document. */
+				'strictConfirm' => __( 'This document has %d structural error(s). Publish anyway?', 'dolpress' ),
 			),
 		);
 	}

@@ -1,6 +1,6 @@
 <?php
 /**
- * Bounded lexer for DolPress v0.1 source.
+ * Bounded lexer for DolPress source (grammar 0.2).
  *
  * @package DolPress
  */
@@ -348,12 +348,19 @@ final class Lexer {
 	private function read_string(): string {
 		$this->advance();
 		$buffer = '';
+		// Where the first unescaped "$" was, so a missing closing quote recovers
+		// there instead of swallowing the rest of the document.
+		$first_dollar = null;
 
 		while ( $this->index < $this->length ) {
 			$char = $this->source[ $this->index ];
 			if ( '"' === $char ) {
 				$this->advance();
 				return $buffer;
+			}
+
+			if ( '$' === $char && null === $first_dollar ) {
+				$first_dollar = array( $this->index, $this->line, $this->column, strlen( $buffer ) );
 			}
 
 			if ( '\\' === $char ) {
@@ -373,6 +380,11 @@ final class Lexer {
 
 			$buffer .= $char;
 			$this->advance();
+		}
+
+		if ( null !== $first_dollar ) {
+			[ $this->index, $this->line, $this->column ] = $first_dollar;
+			$buffer                                      = substr( $buffer, 0, $first_dollar[3] );
 		}
 
 		$this->diagnostics[] = $this->error_at( 'E_UNTERMINATED_STRING', 'String is missing a closing quote.', $this->index, $this->line, $this->column );
@@ -472,11 +484,17 @@ final class Lexer {
 		}
 
 		$char = $this->source[ $this->index ];
-		if ( "\n" === $char ) {
+		// LF, CRLF and a lone CR each end one line.
+		if ( "\n" === $char || ( "\r" === $char && "\n" !== $this->peek( 1 ) ) ) {
 			++$this->line;
 			$this->column = 1;
 		} else {
-			++$this->column;
+			// Columns count UTF-16 units, as the editor does: continuation bytes
+			// add nothing and a 4-byte sequence (a surrogate pair) adds two.
+			$byte = ord( $char );
+			if ( $byte < 0x80 || $byte >= 0xC0 ) {
+				$this->column += $byte >= 0xF0 ? 2 : 1;
+			}
 		}
 		++$this->index;
 	}

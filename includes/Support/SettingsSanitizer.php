@@ -17,6 +17,46 @@ final class SettingsSanitizer {
 	public const FALLBACKS = array( 'escaped', 'snapshot' );
 
 	/**
+	 * Numeric limits: the bounds the server clamps to and the settings form uses.
+	 *
+	 * @var array<string, array{min:int, max:int}>
+	 */
+	public const LIMITS = array(
+		'max_loop_count'    => array(
+			'min' => 1,
+			'max' => 20,
+		),
+		'max_command_count' => array(
+			'min' => 10,
+			'max' => 1000,
+		),
+		'max_source_bytes'  => array(
+			'min' => 1024,
+			'max' => 1048576,
+		),
+		'max_token_count'   => array(
+			'min' => 100,
+			'max' => 100000,
+		),
+		'max_nesting_depth' => array(
+			'min' => 1,
+			'max' => 16,
+		),
+		'max_media_count'   => array(
+			'min' => 1,
+			'max' => 100,
+		),
+		'max_query_count'   => array(
+			'min' => 1,
+			'max' => 20,
+		),
+		'max_render_ms'     => array(
+			'min' => 100,
+			'max' => 10000,
+		),
+	);
+
+	/**
 	 * @return array<string, mixed>
 	 */
 	public static function defaults(): array {
@@ -80,6 +120,11 @@ final class SettingsSanitizer {
 			$macros = is_array( $split ) ? $split : array();
 		}
 
+		$limits = array();
+		foreach ( self::LIMITS as $key => $range ) {
+			$limits[ $key ] = self::clamp_int( $raw[ $key ] ?? $defaults[ $key ], $range['min'], $range['max'], (int) $defaults[ $key ] );
+		}
+
 		return array(
 			'enabled_post_types'     => PostTypePolicy::sanitise_enabled( array_values( $types ), $is_public_post_type ),
 			'default_mode'           => in_array( $mode, self::MODES, true ) ? $mode : $defaults['default_mode'],
@@ -88,14 +133,14 @@ final class SettingsSanitizer {
 			'allowed_meta_keys'      => self::sanitise_meta_keys( is_array( $meta_keys ) ? $meta_keys : array() ),
 			'allowed_macros'         => self::sanitise_macro_names( is_array( $macros ) ? $macros : array() ),
 			'html_code_enabled'      => self::to_bool( $raw['html_code_enabled'] ?? false ),
-			'max_loop_count'         => self::clamp_int( $raw['max_loop_count'] ?? $defaults['max_loop_count'], 1, 20, 10 ),
-			'max_command_count'      => self::clamp_int( $raw['max_command_count'] ?? $defaults['max_command_count'], 10, 1000, 200 ),
-			'max_source_bytes'       => self::clamp_int( $raw['max_source_bytes'] ?? $defaults['max_source_bytes'], 1024, 1048576, 102400 ),
-			'max_token_count'        => self::clamp_int( $raw['max_token_count'] ?? $defaults['max_token_count'], 100, 100000, 20000 ),
-			'max_nesting_depth'      => self::clamp_int( $raw['max_nesting_depth'] ?? $defaults['max_nesting_depth'], 1, 16, 8 ),
-			'max_media_count'        => self::clamp_int( $raw['max_media_count'] ?? $defaults['max_media_count'], 1, 100, 40 ),
-			'max_query_count'        => self::clamp_int( $raw['max_query_count'] ?? $defaults['max_query_count'], 1, 20, 10 ),
-			'max_render_ms'          => self::clamp_int( $raw['max_render_ms'] ?? $defaults['max_render_ms'], 100, 10000, 1500 ),
+			'max_loop_count'         => $limits['max_loop_count'],
+			'max_command_count'      => $limits['max_command_count'],
+			'max_source_bytes'       => $limits['max_source_bytes'],
+			'max_token_count'        => $limits['max_token_count'],
+			'max_nesting_depth'      => $limits['max_nesting_depth'],
+			'max_media_count'        => $limits['max_media_count'],
+			'max_query_count'        => $limits['max_query_count'],
+			'max_render_ms'          => $limits['max_render_ms'],
 			'cache_enabled'          => self::to_bool( $raw['cache_enabled'] ?? true ),
 			'fallback_behaviour'     => in_array( $fallback, self::FALLBACKS, true ) ? $fallback : $defaults['fallback_behaviour'],
 			'uninstall_delete_data'  => self::to_bool( $raw['uninstall_delete_data'] ?? false ),

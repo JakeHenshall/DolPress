@@ -61,6 +61,12 @@ final class SettingsPage {
 		$this->add_field( 'html_code_enabled', __( 'Allow $HC$ HTML', 'dolpress' ), 'render_checkbox', __( 'Emit kses-filtered HTML from $HC$. Off by default.', 'dolpress' ) );
 		$this->add_field( 'max_loop_count', __( 'Maximum loops per document', 'dolpress' ), 'render_number' );
 		$this->add_field( 'max_command_count', __( 'Maximum commands per document', 'dolpress' ), 'render_number' );
+		$this->add_field( 'max_source_bytes', __( 'Maximum document size (bytes)', 'dolpress' ), 'render_number' );
+		$this->add_field( 'max_token_count', __( 'Maximum tokens per document', 'dolpress' ), 'render_number' );
+		$this->add_field( 'max_nesting_depth', __( 'Maximum nesting depth', 'dolpress' ), 'render_number' );
+		$this->add_field( 'max_media_count', __( 'Maximum media items per document', 'dolpress' ), 'render_number' );
+		$this->add_field( 'max_query_count', __( 'Maximum queries per document', 'dolpress' ), 'render_number' );
+		$this->add_field( 'max_render_ms', __( 'Render time budget (ms)', 'dolpress' ), 'render_number' );
 		$this->add_field( 'cache_enabled', __( 'Cache rendered output', 'dolpress' ), 'render_checkbox' );
 		$this->add_field( 'fallback_behaviour', __( 'Fallback behaviour', 'dolpress' ), 'render_fallback' );
 		$this->add_field( 'global_disable', __( 'Emergency disable', 'dolpress' ), 'render_checkbox', __( 'Disable editor replacement globally without deleting content.', 'dolpress' ) );
@@ -190,30 +196,11 @@ final class SettingsPage {
 	}
 
 	/**
-	 * Numeric settings with their sanitiser clamp ranges, so the form hints at
-	 * the same bounds the server enforces.
-	 *
-	 * @return array<string, array{min:int,max:int}>
-	 */
-	private function number_ranges(): array {
-		return array(
-			'max_loop_count'    => array(
-				'min' => 1,
-				'max' => 20,
-			),
-			'max_command_count' => array(
-				'min' => 10,
-				'max' => 1000,
-			),
-		);
-	}
-
-	/**
 	 * @param array<string, mixed> $args
 	 */
 	public function render_number( array $args ): void {
 		$key   = (string) $args['key'];
-		$range = $this->number_ranges()[ $key ] ?? null;
+		$range = SettingsSanitizer::LIMITS[ $key ] ?? null;
 		$value = (int) $this->settings->get( $key, 0 );
 		printf(
 			'<input type="number" id="dolpress_%1$s" name="%2$s[%1$s]" value="%3$s" class="small-text"%4$s />',

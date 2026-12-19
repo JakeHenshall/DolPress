@@ -48,13 +48,22 @@ export function setKnownCodes(codes: string[]): void {
   KNOWN = new Set(codes.length ? codes.map((c) => c.toUpperCase()) : CORE_KNOWN);
 }
 
-export function parse(source: string, limits = { maxBytes: 102400, maxTokens: 20000, maxCommands: 200, maxNest: 8 }, known?: string[]): ParseResult {
+export type Limits = { maxBytes: number; maxTokens: number; maxCommands: number; maxNest: number };
+
+export const DEFAULT_LIMITS: Limits = { maxBytes: 102400, maxTokens: 20000, maxCommands: 200, maxNest: 8 };
+
+const encoder = new TextEncoder();
+
+export function parse(source: string, overrides: Partial<Limits> = {}, known?: string[]): ParseResult {
   if (known?.length) setKnownCodes(known);
+  const limits: Limits = { ...DEFAULT_LIMITS, ...overrides };
   const diagnostics: Diagnostic[] = [];
   let input = source;
-  if (input.length > limits.maxBytes) {
-    diagnostics.push(diag("error", "E_SOURCE_TOO_LARGE", "Source exceeds the maximum size.", 1, 1, 0, input.length));
-    input = input.slice(0, limits.maxBytes);
+  // The limit is in bytes, matching the PHP parser, not UTF-16 units.
+  const bytes = encoder.encode(input);
+  if (bytes.length > limits.maxBytes) {
+    diagnostics.push(diag("error", "E_SOURCE_TOO_LARGE", `Source exceeds the maximum of ${limits.maxBytes} bytes.`, 1, 1, 0, input.length, "Reduce the document size or raise the limit in DolPress settings."));
+    input = new TextDecoder().decode(bytes.slice(0, limits.maxBytes)).replace(/\uFFFD$/, "");
   }
 
   const children: Node[] = [];
@@ -65,11 +74,11 @@ export function parse(source: string, limits = { maxBytes: 102400, maxTokens: 20
   let tokens = 0;
   let commands = 0;
 
-  const loc = () => ({ line, column, offset: i });
-
   const advance = (n = 1) => {
     for (let k = 0; k < n; k += 1) {
-      if (input[i] === "\n") {
+      if (i >= input.length) return;
+      // LF, CRLF and a lone CR each end one line.
+      if (input[i] === "\n" || (input[i] === "\r" && input[i + 1] !== "\n")) {
         line += 1;
         column = 1;
       } else {
@@ -84,8 +93,33 @@ export function parse(source: string, limits = { maxBytes: 102400, maxTokens: 20
     else stack[stack.length - 1].children.push(node);
   };
 
-  while (i < input.length && tokens < limits.maxTokens) {
-    const start = loc();
+  const consumeUntilDollar = () => {
+    while (i < input.length && input[i] !== "$") advance();
+    if (input[i] === "$") advance();
+  };
+
+  const malformedNode = (cmdStart: number, cmdLine: number, cmdCol: number): Node => ({
+    type: "command",
+    code: "??",
+    flags: [],
+    arguments: [],
+    children: [],
+    unknown: true,
+    malformed: true,
+    raw: input.slice(cmdStart, i),
+    offset: cmdStart,
+    length: i - cmdStart,
+    line: cmdLine,
+    column: cmdCol,
+  });
+
+  let commandLimitReported = false;
+
+  while (i < input.length) {
+    if (tokens >= limits.maxTokens) {
+      diagnostics.push(diag("error", "E_TOKEN_LIMIT", `Token limit of ${limits.maxTokens} reached; remaining source was skipped.`, line, column, i, input.length - i));
+      break;
+    }
     if (input[i] !== "$") {
       let value = "";
       const off = i;
@@ -114,9 +148,17 @@ export function parse(source: string, limits = { maxBytes: 102400, maxTokens: 20
 
     if (input[i] === "/") {
       advance();
-      const code = readCode();
+      const code = readCode().toUpperCase();
+      if (code.length !== 2) {
+        diagnostics.push(diag("error", "E_CLOSE_CODE", "Closing command is missing a two-character code.", cmdLine, cmdCol, cmdStart, 1));
+        consumeUntilDollar();
+        append(malformedNode(cmdStart, cmdLine, cmdCol));
+        tokens += 1;
+        continue;
+      }
       skipSpaces();
       if (input[i] === "$") advance();
+      else diagnostics.push(diag("error", "E_UNTERMINATED", "Command is missing a closing dollar.", cmdLine, cmdCol, cmdStart, 1));
       const top = stack[stack.length - 1];
       if (!top || top.code !== code) {
         diagnostics.push(diag("error", "E_UNMATCHED_CLOSE", `Closing $/${code}$ does not match an open command.`, cmdLine, cmdCol, cmdStart, i - cmdStart));
@@ -132,22 +174,8 @@ export function parse(source: string, limits = { maxBytes: 102400, maxTokens: 20
     const code = readCode().toUpperCase();
     if (code.length !== 2) {
       diagnostics.push(diag("error", "E_BAD_CODE", "Commands must start with a two-character alphabetic code.", cmdLine, cmdCol, cmdStart, 1, "Use a command such as $CR$ or $TX,\"text\"$."));
-      while (i < input.length && input[i] !== "$") advance();
-      if (input[i] === "$") advance();
-      append({
-        type: "command",
-        code: "??",
-        flags: [],
-        arguments: [],
-        children: [],
-        unknown: true,
-        malformed: true,
-        raw: input.slice(cmdStart, i),
-        offset: cmdStart,
-        length: i - cmdStart,
-        line: cmdLine,
-        column: cmdCol,
-      });
+      consumeUntilDollar();
+      append(malformedNode(cmdStart, cmdLine, cmdCol));
       tokens += 1;
       continue;
     }
@@ -155,7 +183,12 @@ export function parse(source: string, limits = { maxBytes: 102400, maxTokens: 20
     const flags: string[] = [];
     while (input[i] === "+") {
       advance();
-      flags.push(readIdent().toUpperCase());
+      const flag = readIdent();
+      if (!flag) {
+        diagnostics.push(diag("error", "E_BAD_FLAG", "Flag names must be alphanumeric.", line, column, i, 1));
+        break;
+      }
+      flags.push(flag.toUpperCase());
     }
     skipSpaces();
     const args: Argument[] = [];
@@ -179,9 +212,20 @@ export function parse(source: string, limits = { maxBytes: 102400, maxTokens: 20
     }
 
     if (input[i] === "$") advance();
-    else diagnostics.push(diag("error", "E_UNTERMINATED", "Command is missing a closing dollar.", cmdLine, cmdCol, cmdStart, 1));
+    else {
+      diagnostics.push(diag("error", "E_UNTERMINATED", "Command is missing a closing dollar.", cmdLine, cmdCol, cmdStart, 1));
+      consumeUntilDollar();
+    }
 
     commands += 1;
+    if (commands > limits.maxCommands) {
+      if (!commandLimitReported) {
+        diagnostics.push(diag("error", "E_COMMAND_LIMIT", `Command limit of ${limits.maxCommands} reached.`, cmdLine, cmdCol, cmdStart, i - cmdStart));
+        commandLimitReported = true;
+      }
+      tokens += 1;
+      continue;
+    }
     const unknown = !KNOWN.has(code);
     if (unknown) diagnostics.push(diag("warning", "W_UNKNOWN_COMMAND", `Unknown command $${code}$.`, cmdLine, cmdCol, cmdStart, i - cmdStart));
 
@@ -211,7 +255,6 @@ export function parse(source: string, limits = { maxBytes: 102400, maxTokens: 20
       append(node);
     }
     tokens += 1;
-    void start;
   }
 
   while (stack.length) {
@@ -243,6 +286,9 @@ export function parse(source: string, limits = { maxBytes: 102400, maxTokens: 20
     if (input[j] !== ",") return false;
     j += 1;
     while (input[j] === " " || input[j] === "\t") j += 1;
+    // The amount may be the first positional argument or DELTA=/N=.
+    const named = /^(DELTA|N)[ \t]*=[ \t]*/i.exec(input.slice(j, j + 12));
+    if (named) j += named[0].length;
     if (input[j] === "+") j += 1;
     if (input[j] === "-") return false;
     return /\d/.test(input[j] || "");
@@ -273,11 +319,15 @@ export function parse(source: string, limits = { maxBytes: 102400, maxTokens: 20
   function readString(): string {
     advance();
     let out = "";
+    // Where the first unescaped "$" was, so a missing closing quote recovers
+    // there instead of swallowing the rest of the document.
+    let firstDollar: { i: number; line: number; column: number; length: number } | null = null;
     while (i < input.length) {
       if (input[i] === '"') {
         advance();
         return out;
       }
+      if (input[i] === "$" && !firstDollar) firstDollar = { i, line, column, length: out.length };
       if (input[i] === "\\") {
         const next = input[i + 1] || "";
         advance(2);
@@ -286,6 +336,12 @@ export function parse(source: string, limits = { maxBytes: 102400, maxTokens: 20
       }
       out += input[i];
       advance();
+    }
+    if (firstDollar) {
+      i = firstDollar.i;
+      line = firstDollar.line;
+      column = firstDollar.column;
+      out = out.slice(0, firstDollar.length);
     }
     diagnostics.push(diag("error", "E_UNTERMINATED_STRING", "String is missing a closing quote.", line, column, i, 1));
     return out;
@@ -342,12 +398,15 @@ export function parse(source: string, limits = { maxBytes: 102400, maxTokens: 20
   };
 }
 
+// Mirrors TreeNormalizer::delta_from_arguments(): DELTA=, N= or the first
+// positional argument, whichever numeric one comes first.
 function indentDelta(node: Extract<Node, { type: "command" }>): number {
+  let positional = 0;
   for (const arg of node.arguments) {
-    if (arg.name === "DELTA" || arg.name === "N" || arg.name === "") {
-      if (typeof arg.value === "number") return arg.value;
-      if (typeof arg.value === "string" && /^[+-]?\d+$/.test(arg.value)) return parseInt(arg.value, 10);
-    }
+    const key = arg.name !== "" ? arg.name : `_${positional++}`;
+    if (key !== "DELTA" && key !== "N" && key !== "_0") continue;
+    if (typeof arg.value === "number") return Math.trunc(arg.value);
+    if (typeof arg.value === "string" && /^[+-]?\d+(\.\d+)?$/.test(arg.value)) return Math.trunc(parseFloat(arg.value));
   }
   return 0;
 }
@@ -438,8 +497,8 @@ function diag(severity: string, code: string, message: string, line: number, col
   return { severity, code, message, line, column, offset, length, help };
 }
 
-export function highlight(source: string): { offset: number; length: number; cls: string }[] {
-  const parsed = parse(source);
+export function highlight(source: string | ParseResult): { offset: number; length: number; cls: string }[] {
+  const parsed = typeof source === "string" ? parse(source) : source;
   const spans: { offset: number; length: number; cls: string }[] = [];
   const walk = (nodes: Node[]) => {
     for (const node of nodes) {

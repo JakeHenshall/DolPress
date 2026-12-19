@@ -22,7 +22,7 @@ type Boot = {
   previewUrl: string;
   workerUrl: string;
   capabilities: { edit: boolean; publish: boolean };
-  settings: { strictDiagnostics: boolean; maxSourceBytes: number };
+  settings: { strictDiagnostics: boolean; maxSourceBytes: number; maxTokenCount?: number; maxCommandCount?: number; maxNestingDepth?: number };
   strings: Record<string, string>;
 };
 
@@ -72,7 +72,7 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
         <button type="button" data-action="insert-tree">Tree</button>
         <button type="button" data-action="insert-field">Field</button>
         <button type="button" data-action="insert-sprite">Sprite</button>
-        <a class="dp-safe" href="${esc(boot.safeModeUrl)}">${esc(boot.strings.recovery)}</a>
+        ${boot.safeModeUrl ? `<a class="dp-safe" href="${esc(boot.safeModeUrl)}">${esc(boot.strings.recovery)}</a>` : ""}
       </div>
       <div class="dp-workspace" id="dp-workspace">
         <label class="dp-source-wrap" for="dolpress-source">
@@ -116,6 +116,13 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
   const previewSrc = root.querySelector(".dp-preview-src") as HTMLElement;
   sourceEl.value = source;
   const known = boot.commands.map((c) => c.code);
+  // Check against the same limits the server enforces.
+  const limits = {
+    maxBytes: boot.settings.maxSourceBytes,
+    ...(boot.settings.maxTokenCount ? { maxTokens: boot.settings.maxTokenCount } : {}),
+    ...(boot.settings.maxCommandCount ? { maxCommands: boot.settings.maxCommandCount } : {}),
+    ...(boot.settings.maxNestingDepth ? { maxNest: boot.settings.maxNestingDepth } : {}),
+  };
 
   const worker = boot.workerUrl ? new Worker(boot.workerUrl) : null;
   worker?.addEventListener("message", (event: MessageEvent<{ id: number; result: { diagnostics: Diag[] } }>) => {
@@ -175,7 +182,7 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
     window.clearTimeout(previewTimer);
     previewTimer = window.setTimeout(() => {
       parseId += 1;
-      worker?.postMessage({ id: parseId, source, known });
+      worker?.postMessage({ id: parseId, source, known, limits });
     }, 180);
     if (mode !== "source") {
       window.clearTimeout(renderTimer);
@@ -206,7 +213,9 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
         renderTimer = window.setTimeout(() => void refreshPreview(), 5000);
         return;
       }
-      renderedEl.innerHTML = `<p class="dp-error">${esc("Preview failed. Use safe mode if the editor cannot recover.")}</p><p><a href="${esc(boot.safeModeUrl)}">${esc(boot.strings.recovery)}</a></p>`;
+      renderedEl.innerHTML = boot.safeModeUrl
+        ? `<p class="dp-error">${esc("Preview failed. Use safe mode if the editor cannot recover.")}</p><p><a href="${esc(boot.safeModeUrl)}">${esc(boot.strings.recovery)}</a></p>`
+        : `<p class="dp-error">${esc("Preview failed. Ask an administrator if the editor cannot recover.")}</p>`;
       announce("Preview failed.");
     }
   };
@@ -240,6 +249,33 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
     lastSaveAnnounced = saveState;
     renderStatus();
   };
+
+  // "Strict publishing diagnostics": ask before a manual save or publish
+  // while the document has structural errors. Autosaves are never blocked.
+  const confirmStrict = (): boolean => {
+    if (!boot.settings.strictDiagnostics) return true;
+    const errors = diagnostics.filter((d) => d.severity === "error").length;
+    if (errors === 0) return true;
+    const template = boot.strings.strictConfirm || "This document has %d structural error(s). Publish anyway?";
+    return window.confirm(template.replace("%d", String(errors)));
+  };
+
+  document.getElementById("post")?.addEventListener("submit", (event) => {
+    const submitter = (event as SubmitEvent).submitter;
+    // Only Publish/Update; "Save Draft" and "Preview" stay unblocked.
+    if (!submitter || submitter.id !== "publish") return;
+    if (!confirmStrict()) {
+      event.preventDefault();
+      // Core disables the button and shows a spinner on submit; undo that.
+      window.setTimeout(() => {
+        document.querySelectorAll<HTMLElement>("#publishing-action .spinner").forEach((el) => el.classList.remove("is-active"));
+        document.querySelectorAll<HTMLInputElement>("#publish").forEach((el) => {
+          el.disabled = false;
+          el.classList.remove("disabled");
+        });
+      }, 0);
+    }
+  });
 
   const renderStatus = () => {
     const set = (key: string, text: string) => {
@@ -341,7 +377,7 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
     if (!target || (!target.closest(".dp-shell") && !target.closest(".dp-modal"))) return;
     if (meta && "s" === event.key.toLowerCase()) {
       event.preventDefault();
-      void save(false);
+      if (confirmStrict()) void save(false);
     }
     if (meta && "t" === event.key.toLowerCase()) {
       event.preventDefault();

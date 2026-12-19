@@ -94,7 +94,8 @@ final class MacroCommand extends AbstractCommand {
 
 	public function render( array $arguments, array $flags, RenderContext $context ): string {
 		$action = ActionRegistry::sanitise_name( (string) ( $arguments['ACTION'] ?? $arguments['LM'] ?? 'top' ) );
-		if ( '' === $action || ! $this->actions->is_allowed( $action ) ) {
+		// Plugin macros run through an editor-only endpoint, so visitors get text.
+		if ( '' === $action || ! $this->actions->is_allowed( $action ) || ( ! $this->actions->is_builtin( $action ) && ! $context->can_edit() ) ) {
 			return $this->el( 'span', Html::text( (string) ( $arguments['TEXT'] ?? '' ) ), array( 'class' => 'dolpress-ma dolpress-ma--blocked' ) );
 		}
 
@@ -117,7 +118,7 @@ final class MacroCommand extends AbstractCommand {
 		}
 		foreach ( array( 'LC', 'RC', 'TC' ) as $hook_flag ) {
 			$name = ActionRegistry::sanitise_name( (string) ( $arguments[ $hook_flag ] ?? '' ) );
-			if ( '' !== $name && $this->actions->is_allowed( $name ) && ! $this->actions->is_builtin( $name ) ) {
+			if ( '' !== $name && $context->can_edit() && $this->actions->is_allowed( $name ) && ! $this->actions->is_builtin( $name ) ) {
 				$attrs[ 'data-dolpress-' . strtolower( $hook_flag ) ] = $name;
 			}
 		}

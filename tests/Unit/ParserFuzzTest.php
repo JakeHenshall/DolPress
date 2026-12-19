@@ -27,6 +27,12 @@ final class ParserFuzzTest extends TestCase {
 		}
 	}
 
+	public function test_deep_nesting_is_bounded_and_reports_limit_once(): void {
+		$result = ( new Parser() )->parse( str_repeat( '$TR$$ID,2$', 9000 ) );
+		$limits = array_filter( $result->diagnostics, static fn( $d ) => 'E_COMMAND_LIMIT' === $d->code );
+		$this->assertCount( 1, $limits );
+	}
+
 	private function noise( int $seed ): string {
 		mt_srand( $seed );
 		$chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ$+,"=/\n\t 0123456789';
