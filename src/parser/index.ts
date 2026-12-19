@@ -44,6 +44,9 @@ const CORE_KNOWN = [
 let KNOWN = new Set(CORE_KNOWN);
 const PAIRED = new Set(["TR"]);
 
+// Read by tests/js/run-fixtures.cjs to check it matches Codes::CORE in PHP.
+export const CORE_CODES: readonly string[] = CORE_KNOWN;
+
 export function setKnownCodes(codes: string[]): void {
   KNOWN = new Set(codes.length ? codes.map((c) => c.toUpperCase()) : CORE_KNOWN);
 }
@@ -180,36 +183,7 @@ export function parse(source: string, overrides: Partial<Limits> = {}, known?: s
       continue;
     }
 
-    const flags: string[] = [];
-    while (input[i] === "+") {
-      advance();
-      const flag = readIdent();
-      if (!flag) {
-        diagnostics.push(diag("error", "E_BAD_FLAG", "Flag names must be alphanumeric.", line, column, i, 1));
-        break;
-      }
-      flags.push(flag.toUpperCase());
-    }
-    skipSpaces();
-    const args: Argument[] = [];
-    if (input[i] === ",") {
-      advance();
-      skipSpaces();
-      while (i < input.length && input[i] !== "$") {
-        skipSpaces();
-        if (input[i] === ",") {
-          advance();
-          continue;
-        }
-        if (input[i] === "$") break;
-        const arg = readArgument();
-        if (arg) args.push(arg);
-        else {
-          diagnostics.push(diag("error", "E_BAD_ARGUMENT", "Could not parse command argument.", line, column, i, 1));
-          while (i < input.length && input[i] !== "," && input[i] !== "$") advance();
-        }
-      }
-    }
+    const { flags, args } = readHeader();
 
     if (input[i] === "$") advance();
     else {
@@ -244,54 +218,78 @@ export function parse(source: string, overrides: Partial<Limits> = {}, known?: s
       column: cmdCol,
     };
 
-    if (PAIRED.has(code) && !(code === "TR" && looksLikeIndentTree(i))) {
-      if (stack.length >= limits.maxNest) {
-        diagnostics.push(diag("error", "E_NESTING_LIMIT", `Nesting exceeds the maximum depth of ${limits.maxNest}.`, cmdLine, cmdCol, cmdStart, i - cmdStart));
-        append(node);
-      } else {
-        stack.push({ code, node, children: [] });
-      }
-    } else {
-      append(node);
-    }
+    // Only $TR$ pairs with $/TR$, and only when it is not a native tree
+    // (a widget followed by $ID,+n$). Depth is limited by normalizeTrees().
+    if (PAIRED.has(code) && !(code === "TR" && looksLikeIndentTree())) stack.push({ code, node, children: [] });
+    else append(node);
     tokens += 1;
   }
 
+  // An unclosed $TR$ is a valid widget: it keeps no body here and its
+  // contents follow it, where normalizeTrees() may attach an $ID$ scope.
   while (stack.length) {
     const open = stack.pop()!;
-    if (open.code === "TR") {
-      append(open.node);
-      for (const child of open.children) append(child);
-      continue;
-    }
-    diagnostics.push(diag("error", "E_UNCLOSED", `Command $${open.code}$ was not closed.`, open.node.line, open.node.column, open.node.offset, open.node.length));
-    append({ ...open.node, children: open.children, malformed: true });
+    append(open.node);
+    for (const child of open.children) append(child);
   }
 
-  const normalised = normalizeTrees(children, diagnostics, limits.maxNest, 0);
+  const normalised = normalizeTrees(children, diagnostics, limits.maxNest);
 
-  function looksLikeIndentTree(from: number): boolean {
-    let j = from;
-    while (j < input.length && /[ \t\r\n]/.test(input[j] || "")) j += 1;
-    if (input[j] !== "$") return false;
-    j += 1;
-    const next = (input.slice(j, j + 2) || "").toUpperCase();
-    if (next !== "ID") return false;
-    j += 2;
-    while (input[j] === "+") {
-      j += 1;
-      while (/[A-Za-z0-9_]/.test(input[j] || "")) j += 1;
+  // Flags then, after the first comma, arguments, up to (not including) the
+  // closing "$". Mirrors Lexer::read_command_body().
+  function readHeader(): { flags: string[]; args: Argument[] } {
+    const flags: string[] = [];
+    // "+NAME" sets a flag and "-NAME" clears one (native DolDoc, e.g.
+    // $MU-UL,...$). A cleared flag is kept with its leading "-".
+    while (input[i] === "+" || input[i] === "-") {
+      const sign = input[i];
+      advance();
+      const flag = readIdent();
+      if (!flag) {
+        diagnostics.push(diag("error", "E_BAD_FLAG", "Flag names must be alphanumeric.", line, column, i, 1));
+        break;
+      }
+      flags.push((sign === "-" ? "-" : "") + flag.toUpperCase());
     }
-    while (input[j] === " " || input[j] === "\t") j += 1;
-    if (input[j] !== ",") return false;
-    j += 1;
-    while (input[j] === " " || input[j] === "\t") j += 1;
-    // The amount may be the first positional argument or DELTA=/N=.
-    const named = /^(DELTA|N)[ \t]*=[ \t]*/i.exec(input.slice(j, j + 12));
-    if (named) j += named[0].length;
-    if (input[j] === "+") j += 1;
-    if (input[j] === "-") return false;
-    return /\d/.test(input[j] || "");
+    skipSpaces();
+    const args: Argument[] = [];
+    if (input[i] === ",") {
+      advance();
+      skipSpaces();
+      while (i < input.length && input[i] !== "$") {
+        skipSpaces();
+        if (input[i] === ",") {
+          advance();
+          continue;
+        }
+        if (input[i] === "$") break;
+        const arg = readArgument();
+        if (arg) args.push(arg);
+        else {
+          diagnostics.push(diag("error", "E_BAD_ARGUMENT", "Could not parse command argument.", line, column, i, 1));
+          while (i < input.length && input[i] !== "," && input[i] !== "$") advance();
+        }
+      }
+    }
+    return { flags, args };
+  }
+
+  // Native DolDoc trees are a $TR$ widget followed (after optional
+  // whitespace) by $ID,+n$. Reads the next command speculatively and
+  // restores the position, like Parser::is_indent_scoped_tree().
+  function looksLikeIndentTree(): boolean {
+    const saved = { i, line, column, diagnostics: diagnostics.length };
+    let result = false;
+    while (i < input.length && " \t\n\r\0\x0B".includes(input[i])) advance();
+    if (input[i] === "$") {
+      advance();
+      if (readCode().toUpperCase() === "ID") result = indentDelta(readHeader().args) > 0;
+    }
+    i = saved.i;
+    line = saved.line;
+    column = saved.column;
+    diagnostics.length = saved.diagnostics;
+    return result;
   }
 
   function readCode(): string {
@@ -400,9 +398,9 @@ export function parse(source: string, overrides: Partial<Limits> = {}, known?: s
 
 // Mirrors TreeNormalizer::delta_from_arguments(): DELTA=, N= or the first
 // positional argument, whichever numeric one comes first.
-function indentDelta(node: Extract<Node, { type: "command" }>): number {
+function indentDelta(args: Argument[]): number {
   let positional = 0;
-  for (const arg of node.arguments) {
+  for (const arg of args) {
     const key = arg.name !== "" ? arg.name : `_${positional++}`;
     if (key !== "DELTA" && key !== "N" && key !== "_0") continue;
     if (typeof arg.value === "number") return Math.trunc(arg.value);
@@ -411,86 +409,100 @@ function indentDelta(node: Extract<Node, { type: "command" }>): number {
   return 0;
 }
 
-function withChildren(node: Extract<Node, { type: "command" }>, children: Node[]): Extract<Node, { type: "command" }> {
+type Command = Extract<Node, { type: "command" }>;
+
+function withChildren(node: Command, children: Node[]): Command {
   return { ...node, children };
 }
 
-function nestLimit(diagnostics: Diagnostic[], node: Extract<Node, { type: "command" }>, maxNest: number, depth: number): void {
-  if (depth < maxNest) return;
-  diagnostics.push(diag("error", "E_NESTING_LIMIT", `Nesting exceeds the maximum depth of ${maxNest}.`, node.line, node.column, node.offset, node.length));
+// Whitespace as PHP's trim() sees it, so both parsers agree.
+function isBlank(value: string): boolean {
+  return /^[ \t\n\r\0\x0B]*$/.test(value);
 }
 
-function normalizeTrees(nodes: Node[], diagnostics: Diagnostic[], maxNest: number, depth: number): Node[] {
+// A $TR$ that did not pair with $/TR$: it may own a native $ID$ scope.
+function openTree(node: Node): Command | null {
+  return node.type === "command" && node.code === "TR" && node.children.length === 0 ? node : null;
+}
+
+// Mirrors TreeNormalizer::normalize(): attach native tree bodies, then bound
+// the depth so no tree nests deeper than maxNest.
+function normalizeTrees(nodes: Node[], diagnostics: Diagnostic[], maxNest: number): Node[] {
+  return limitDepth(attachTrees(nodes), diagnostics, maxNest, 0);
+}
+
+function attachTrees(nodes: Node[]): Node[] {
   const out: Node[] = [];
   let i = 0;
   while (i < nodes.length) {
     const node = nodes[i];
-    if (node.type === "command" && node.code === "TR" && node.children.length === 0) {
-      nestLimit(diagnostics, node, maxNest, depth);
-      const { body, consumed } = collectBody(nodes, i + 1, diagnostics, maxNest, depth + 1);
-      out.push(withChildren(node, normalizeTrees(body, diagnostics, maxNest, depth + 1)));
-      i += 1 + consumed;
+    const tree = openTree(node);
+    if (tree) {
+      const scope = indentScope(nodes, i + 1);
+      out.push(scope.consumed ? withChildren(tree, scope.body) : tree);
+      i += 1 + scope.consumed;
       continue;
     }
-    out.push(normalizeNode(node, diagnostics, maxNest, depth));
+    out.push(node.type === "command" && node.children.length ? withChildren(node, attachTrees(node.children)) : node);
     i += 1;
   }
   return out;
 }
 
-function collectBody(
-  nodes: Node[],
-  start: number,
-  diagnostics: Diagnostic[],
-  maxNest: number,
-  depth: number
-): { body: Node[]; consumed: number } {
-  const body: Node[] = [];
-  let indent = 0;
-  let started = false;
+// The $ID,+n$ ... $ID,-n$ scope that follows an open tree (whitespace may come
+// first). Nested open trees take their own scope, so their $ID$s are not
+// counted here. Returns nothing when the next command is not $ID,+n$.
+function indentScope(nodes: Node[], start: number): { body: Node[]; consumed: number } {
   let i = start;
   while (i < nodes.length) {
     const node = nodes[i];
-    if (!started) {
-      if (node.type === "text" && node.value.trim() === "") {
-        i += 1;
-        continue;
-      }
-      if (node.type === "command" && node.code === "ID") {
-        const delta = indentDelta(node);
-        if (delta <= 0) return { body: [], consumed: 0 };
-        for (let k = start; k < i; k += 1) body.push(nodes[k]);
-        started = true;
-        indent += delta;
-        body.push(normalizeNode(node, diagnostics, maxNest, depth));
-        i += 1;
-        continue;
-      }
-      return { body: [], consumed: 0 };
-    }
-    if (node.type === "command" && node.code === "ID") {
-      indent += indentDelta(node);
-      body.push(normalizeNode(node, diagnostics, maxNest, depth));
-      i += 1;
-      if (indent <= 0) return { body, consumed: i - start };
-      continue;
-    }
-    if (node.type === "command" && node.code === "TR" && node.children.length === 0) {
-      nestLimit(diagnostics, node, maxNest, depth);
-      const inner = collectBody(nodes, i + 1, diagnostics, maxNest, depth + 1);
-      body.push(withChildren(node, normalizeTrees(inner.body, diagnostics, maxNest, depth + 1)));
+    if (node.type !== "text" || !isBlank(node.value)) break;
+    i += 1;
+  }
+  const first = nodes[i];
+  if (!first || first.type !== "command" || first.code !== "ID" || indentDelta(first.arguments) <= 0) return { body: [], consumed: 0 };
+
+  const body: Node[] = nodes.slice(start, i);
+  let indent = 0;
+  while (i < nodes.length) {
+    const node = nodes[i];
+    const tree = openTree(node);
+    if (tree) {
+      const inner = indentScope(nodes, i + 1);
+      body.push(inner.consumed ? withChildren(tree, inner.body) : tree);
       i += 1 + inner.consumed;
       continue;
     }
-    body.push(normalizeNode(node, diagnostics, maxNest, depth));
     i += 1;
+    if (node.type === "command" && node.code === "ID") {
+      body.push(node);
+      indent += indentDelta(node.arguments);
+      if (indent <= 0) break;
+      continue;
+    }
+    body.push(node.type === "command" && node.children.length ? withChildren(node, attachTrees(node.children)) : node);
   }
-  return started ? { body, consumed: i - start } : { body: [], consumed: 0 };
+  return { body, consumed: i - start };
 }
 
-function normalizeNode(node: Node, diagnostics: Diagnostic[], maxNest: number, depth: number): Node {
-  if (node.type === "command" && node.children.length) return withChildren(node, normalizeTrees(node.children, diagnostics, maxNest, depth));
-  return node;
+// A tree at depth >= maxNest reports E_NESTING_LIMIT once and keeps its body
+// flat: its children follow it as siblings instead of nesting deeper.
+function limitDepth(nodes: Node[], diagnostics: Diagnostic[], maxNest: number, depth: number): Node[] {
+  const out: Node[] = [];
+  for (const node of nodes) {
+    if (node.type !== "command" || node.children.length === 0) {
+      out.push(node);
+      continue;
+    }
+    if (depth < maxNest) {
+      out.push(withChildren(node, limitDepth(node.children, diagnostics, maxNest, depth + 1)));
+      continue;
+    }
+    diagnostics.push(diag("error", "E_NESTING_LIMIT", `Nesting exceeds the maximum depth of ${maxNest}.`, node.line, node.column, node.offset, node.length));
+    out.push(withChildren(node, []));
+    out.push(...limitDepth(node.children, diagnostics, maxNest, depth));
+  }
+  return out;
 }
 
 function diag(severity: string, code: string, message: string, line: number, column: number, offset: number, length: number, help?: string): Diagnostic {

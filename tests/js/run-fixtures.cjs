@@ -1,6 +1,6 @@
 const fs = require("fs");
 const path = require("path");
-const { parse } = require("./parser.cjs");
+const { parse, CORE_CODES } = require("./parser.cjs");
 
 const fixtures = JSON.parse(fs.readFileSync(path.join(__dirname, "../../grammar/fixtures.json"), "utf8"));
 let failed = 0;
@@ -49,7 +49,33 @@ function check(name, ok) {
   check("command limit honours override", parse("$CR$$CR$$CR$", { maxCommands: 2 }).document.children.length === 2);
   check("byte limit counts UTF-8 bytes", parse("\u00e9\u00e9\u00e9", { maxBytes: 4 }).diagnostics.some((d) => d.code === "E_SOURCE_TOO_LARGE"));
   check("byte limit allows exact size", !parse("\u00e9\u00e9", { maxBytes: 4 }).diagnostics.length);
+  // Nesting is genuinely bounded: deeper trees are flattened, one
+  // E_NESTING_LIMIT per offending tree (mirrors ParserStructureTest.php).
+  const depth = (nodes) => nodes.reduce((max, n) => (n.type === "command" && n.children.length ? Math.max(max, 1 + depth(n.children)) : max), 0);
+  for (const [name, source] of [
+    ["paired", "$TR$".repeat(40) + "x" + "$/TR$".repeat(40)],
+    ["native", '$TR,"B"$$ID,2$'.repeat(40) + "x" + "$ID,-2$".repeat(40)],
+    ["mixed", '$TR$$TR,"B"$$ID,2$'.repeat(20) + "x" + "$ID,-2$$/TR$".repeat(20)],
+  ]) {
+    const deep = parse(source);
+    check(`${name} nesting depth is bounded`, depth(deep.document.children) === 8);
+    check(`${name} nesting reports each offending tree once`, deep.diagnostics.length === 32 && deep.diagnostics.every((d) => d.code === "E_NESTING_LIMIT"));
+  }
   check("token limit reports E_TOKEN_LIMIT", parse("a$CR$b$CR$c", { maxTokens: 2 }).diagnostics.some((d) => d.code === "E_TOKEN_LIMIT"));
+}
+
+// The editor's known-code list must match the server's Codes::CORE.
+{
+  const php = fs.readFileSync(path.join(__dirname, "../../includes/Parser/Codes.php"), "utf8");
+  const block = /public\s+const\s+CORE\s*=\s*(?:array\s*\(|\[)([\s\S]*?)(?:\)|\]);/.exec(php);
+  const phpCodes = block ? [...block[1].matchAll(/['"]([A-Za-z]{2})['"]/g)].map((m) => m[1].toUpperCase()).sort() : [];
+  const tsCodes = [...(CORE_CODES || [])].map((c) => c.toUpperCase()).sort();
+  check("Codes::CORE could not be read from Codes.php", phpCodes.length > 0);
+  if (JSON.stringify(phpCodes) !== JSON.stringify(tsCodes)) {
+    const missingTs = phpCodes.filter((c) => !tsCodes.includes(c));
+    const missingPhp = tsCodes.filter((c) => !phpCodes.includes(c));
+    check(`CORE_KNOWN (src/parser/index.ts) and Codes::CORE differ: missing in TS ${JSON.stringify(missingTs)}, missing in PHP ${JSON.stringify(missingPhp)}`, false);
+  }
 }
 
 if (failed) {

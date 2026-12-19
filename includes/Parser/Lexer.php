@@ -1,6 +1,6 @@
 <?php
 /**
- * Bounded lexer for DolPress source (grammar 0.2).
+ * Bounded lexer for DolPress source (grammar 0.2, see grammar/v0.2.ebnf).
  *
  * @package DolPress
  */
@@ -159,14 +159,18 @@ final class Lexer {
 		$flags     = array();
 		$arguments = array();
 
-		while ( $this->index < $this->length && '+' === $this->source[ $this->index ] ) {
+		// Flags come before the first comma: "+NAME" sets a flag and "-NAME"
+		// clears one (native DolDoc, e.g. $MU-UL,...$). A cleared flag is kept
+		// with its leading "-", so in_array( 'UL', $flags ) stays false.
+		while ( $this->index < $this->length && in_array( $this->source[ $this->index ], array( '+', '-' ), true ) ) {
+			$sign = $this->source[ $this->index ];
 			$this->advance();
 			$flag = $this->read_ident();
 			if ( '' === $flag ) {
 				$this->diagnostics[] = $this->error_at( 'E_BAD_FLAG', 'Flag names must be alphanumeric.', $this->index, $this->line, $this->column );
 				break;
 			}
-			$flags[] = strtoupper( $flag );
+			$flags[] = ( '-' === $sign ? '-' : '' ) . strtoupper( $flag );
 		}
 
 		$this->skip_spaces();
