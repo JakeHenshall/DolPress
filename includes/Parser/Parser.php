@@ -177,21 +177,9 @@ final class Parser implements ParserInterface {
 				$token->column
 			);
 
+			// Depth is bounded later by TreeNormalizer; the stack itself is bounded
+			// by the command limit.
 			if ( in_array( $code, $this->paired, true ) && ! $this->is_indent_scoped_tree( $code, $tokens, $ti ) ) {
-				if ( count( $stack ) >= $max_nest ) {
-					$diagnostics[] = new Diagnostic(
-						'error',
-						'E_NESTING_LIMIT',
-						sprintf( 'Nesting exceeds the maximum depth of %d.', $max_nest ),
-						$token->line,
-						$token->column,
-						$token->offset,
-						$token->length
-					);
-					$this->append( $children, $stack, $node );
-					continue;
-				}
-
 				$stack[] = array(
 					'code'     => $code,
 					'node'     => $node,
@@ -205,6 +193,9 @@ final class Parser implements ParserInterface {
 
 		while ( array() !== $stack ) {
 			$open = array_pop( $stack );
+			// An unclosed $TR$ is a valid widget: its contents follow it, where
+			// TreeNormalizer may attach a native $ID$ scope. E_UNCLOSED below
+			// only fires for paired codes registered by extensions.
 			if ( 'TR' === $open['code'] ) {
 				$this->append( $children, $stack, $open['node'] );
 				foreach ( $open['children'] as $inner ) {
@@ -274,7 +265,7 @@ final class Parser implements ParserInterface {
 		for ( $i = $index + 1; $i < $count; $i++ ) {
 			$token = $tokens[ $i ];
 			if ( Token::TEXT === $token->kind ) {
-				if ( '' === trim( $token->value ) ) {
+				if ( '' === trim( $token->value, TreeNormalizer::BLANK ) ) {
 					continue;
 				}
 

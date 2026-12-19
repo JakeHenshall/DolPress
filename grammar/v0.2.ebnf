@@ -1,0 +1,97 @@
+(* DolPress grammar, version 0.2 (independent of the plugin version).          *)
+(* Describes what includes/Parser/Lexer.php + Parser.php + TreeNormalizer.php    *)
+(* accept, and src/parser/index.ts mirrors. grammar/fixtures.json runs on both.  *)
+(* ISO 14977 EBNF: "," concatenation, "|" choice, "[ ]" optional, "{ }" repeat, *)
+(* "-" exception. Codes, flags, argument names and booleans are matched without *)
+(* regard to case and stored upper-case; the cases are spelled out once below.  *)
+
+document      = { item } ;
+item          = text | literal_dollar | tree | command | stray_close ;
+
+text          = text_char , { text_char } ;
+text_char     = char - "$" ;
+literal_dollar = "$$" ;                         (* a text node holding "$" *)
+
+(* ---- Commands ---------------------------------------------------------- *)
+
+command       = "$" , code , { flag } , ws , [ "," , ws , argument_list ] , "$" ;
+close         = "$/" , code , ws , "$" ;
+stray_close   = close ;                         (* E_UNMATCHED_CLOSE, dropped *)
+
+code          = letter , letter ;
+flag          = ( "+" | "-" ) , ident ;
+              (* Flags only come before the first comma, in any order.       *)
+              (* "+CX" is stored as "CX"; "-UL" (native DolDoc: flag off) is  *)
+              (* stored as "-UL", so a check for "UL" is false. $ID,-2$ is a  *)
+              (* negative argument, not a flag.                               *)
+
+argument_list = { ws , ( "," | argument ) } , ws ;
+              (* Commas separate arguments; empty slots ($WL,,$) are skipped. *)
+argument      = string | number | named | boolean | ident ;
+named         = ident , ws , "=" , ws , value ;
+value         = string | number | boolean | [ ident ] ;   (* A= gives "" *)
+
+string        = '"' , { string_char | escape } , '"' ;
+string_char   = char - ( '"' | "\" ) ;           (* "$" is allowed inside *)
+escape        = "\" , char ;
+              (* \n newline, \t tab, \" quote, \\ backslash, \$ dollar; any   *)
+              (* other \x gives x.                                            *)
+number        = [ "+" | "-" ] , digits , [ "." , digits ] ;
+boolean       = "TRUE" | "FALSE" ;              (* any case *)
+ident         = ( letter | digit | "_" ) , { letter | digit | "_" } ;
+
+ws            = { " " | "\t" } ;                 (* tab: U+0009 *)
+blank         = { " " | "\t" | "\n" | "\r" | "\0" | "\v" } ;
+letter        = "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J"
+              | "K" | "L" | "M" | "N" | "O" | "P" | "Q" | "R" | "S" | "T"
+              | "U" | "V" | "W" | "X" | "Y" | "Z"
+              | "a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j"
+              | "k" | "l" | "m" | "n" | "o" | "p" | "q" | "r" | "s" | "t"
+              | "u" | "v" | "w" | "x" | "y" | "z" ;
+digit         = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
+digits        = digit , { digit } ;
+char          = ? any Unicode scalar value, UTF-8 encoded ? ;
+
+(* ---- Trees ------------------------------------------------------------- *)
+(* $TR$ is the only paired code. A $TR$ followed (after blank text) by an     *)
+(* $ID$ with a positive amount is a native DolDoc tree; any other $TR$ pairs  *)
+(* with the next $/TR$ at the same level, or stays an unclosed widget.        *)
+
+tree          = native_tree | paired_tree | open_tree ;
+tr_open       = "$" , ( "T" | "t" ) , ( "R" | "r" ) , { flag } , ws ,
+                [ "," , ws , argument_list ] , "$" ;
+paired_tree   = tr_open , document , "$/" , ( "T" | "t" ) , ( "R" | "r" ) , ws , "$" ;
+open_tree     = tr_open ;      (* unclosed: valid, its contents follow it *)
+native_tree   = tr_open , blank , indent_scope ;
+indent_scope  = indent_in , { scope_item } , indent_out ;
+scope_item    = text | literal_dollar | tree | indent_scope
+              | ( command - ( indent_in | indent_out ) ) ;
+indent_in     = id_command ;   (* amount > 0, e.g. $ID,2$ or $ID,+2$ *)
+indent_out    = id_command ;   (* amount < 0, e.g. $ID,-2$ *)
+id_command    = "$" , ( "I" | "i" ) , ( "D" | "d" ) , { flag } , ws ,
+                "," , ws , argument_list , "$" ;
+              (* The amount is DELTA=, N= or the first positional argument,  *)
+              (* whichever numeric one comes first, truncated to an integer. *)
+              (* The scope is matched by a running total, not pairwise: it   *)
+              (* ends at the $ID$ that brings the total back to zero or less, *)
+              (* or at the end of the enclosing list if it never does. A     *)
+              (* nested native tree takes its own $ID$s first.               *)
+
+(* ---- Semantics and recovery -------------------------------------------- *)
+(* Commands never evaluate expressions. Arguments are data.                  *)
+(* Unknown codes stay in the AST (W_UNKNOWN_COMMAND) and are never executed. *)
+(* "$" not followed by two letters: E_BAD_CODE; "$/" likewise: E_CLOSE_CODE.  *)
+(*   The bad command runs to and includes the next "$" and parsing resumes.  *)
+(* Any other unexpected character inside a command: E_UNTERMINATED; skips to *)
+(*   and includes the next "$".                                              *)
+(* An argument that cannot be read: E_BAD_ARGUMENT; skips to "," or "$".     *)
+(* "+" or "-" with no flag name: E_BAD_FLAG; flag reading stops there.       *)
+(* An unterminated string ends at its first unescaped "$" (which then closes *)
+(*   the command) and parsing resumes there: E_UNTERMINATED_STRING. With no  *)
+(*   such "$" it runs to the end of the source (and E_UNTERMINATED).         *)
+(* A tree deeper than max_nesting_depth (default 8) reports E_NESTING_LIMIT  *)
+(*   once and its body is kept flat, as siblings after it.                   *)
+(* E_SOURCE_TOO_LARGE, E_TOKEN_LIMIT and E_COMMAND_LIMIT bound the input.    *)
+(* E_UNCLOSED only applies to paired codes registered by extensions.         *)
+(* Line endings LF, CRLF and a lone CR each end one line. Lines and columns  *)
+(* are 1-based; columns count UTF-16 code units.                             *)

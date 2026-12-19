@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace Nought\DolPress\Tests\Unit;
 
 use Nought\DolPress\Parser\Parser;
+use Nought\DolPress\Parser\Serializer;
 use PHPUnit\Framework\TestCase;
 
 final class ParserFuzzTest extends TestCase {
@@ -21,9 +22,13 @@ final class ParserFuzzTest extends TestCase {
 			$seeds[] = $this->noise( $i + 1 );
 		}
 
+		$serializer = new Serializer();
 		foreach ( $seeds as $source ) {
 			$result = $parser->parse( $source );
 			$this->assertNotNull( $result->document );
+			if ( ! $result->has_errors() ) {
+				$this->assertSame( $source, $serializer->serialize( $result->document ) );
+			}
 		}
 	}
 
@@ -35,7 +40,7 @@ final class ParserFuzzTest extends TestCase {
 
 	private function noise( int $seed ): string {
 		mt_srand( $seed );
-		$chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ$+,"=/\n\t 0123456789';
+		$chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ$+-,"=/\\\n\t 0123456789';
 		$out   = '';
 		$len   = 80 + ( $seed % 40 );
 		for ( $i = 0; $i < $len; $i++ ) {
