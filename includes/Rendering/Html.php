@@ -33,6 +33,17 @@ final class Html {
 		return esc_html( $value );
 	}
 
+	/**
+	 * Document-level id for an $AN$/$MK$ target label. Links (A="AN:x",
+	 * A="MN:x", bare A="x") and jump buttons resolve to the same id.
+	 */
+	public static function anchor_id( string $label ): string {
+		$slug = strtolower( preg_replace( '/[^a-zA-Z0-9_-]+/', '-', $label ) ?? '' );
+		$slug = trim( $slug, '-' );
+
+		return 'dolpress-an-' . ( '' !== $slug ? $slug : 'target' );
+	}
+
 	public static function kses( string $html ): string {
 		return wp_kses( $html, self::allowed_tags() );
 	}
@@ -125,8 +136,10 @@ final class Html {
 		$svg    += $aria;
 
 		$tags = array(
-			'div'        => $common + $data,
+			'div'        => $common + $data + array( 'style' => true ),
 			'span'       => $common + $data + array( 'style' => true ),
+			'header'     => $common + array( 'style' => true ),
+			'footer'     => $common + array( 'style' => true ),
 			'p'          => $common + array( 'style' => true ),
 			'br'         => $common,
 			'wbr'        => $common,
@@ -205,8 +218,6 @@ final class Html {
 			),
 			'label'      => $common + array( 'for' => true ),
 			'article'    => $common,
-			'header'     => $common,
-			'footer'     => $common,
 			'section'    => $common,
 			'fieldset'   => $common,
 			'svg'        => $common + $svg,

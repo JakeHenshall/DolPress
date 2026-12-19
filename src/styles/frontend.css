@@ -178,3 +178,54 @@
 .dolpress-sp-figure--fst { position: relative; display: inline-block; }
 .dolpress-sp-figure--fst figcaption { position: absolute; top: 0; left: 0; }
 .dolpress-hx { white-space: pre; }
+
+/* Presentation and layout */
+/* Lines and blocks carrying $ID$/$LM$/$RM$ layout (inline padding is set per line). */
+.dolpress-line,
+.dolpress-block {
+  box-sizing: border-box;
+}
+/* Inline command output inside a coloured run takes the run's colour. */
+.dolpress-fg :is(a, .dolpress-lk, .dolpress-bt, .dolpress-ma, .dolpress-mu) {
+  color: inherit;
+}
+/* LK is underlined by default (native +UL); $LK-UL$ drops it. */
+a.dolpress-lk { text-decoration: underline; }
+.dolpress-lk--no-ul,
+a.dolpress-lk.dolpress-lk--no-ul { text-decoration: none; }
+/* BT has a border by default (native +B); $BT-B$ drops it. */
+.dolpress-bt--borderless {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+}
+/* TR titles are underlined by default (native +UL); $TR-UL$ drops it. */
+.dolpress-tr__title { text-decoration: underline; cursor: default; }
+.dolpress-tr > summary.dolpress-tr__title { cursor: pointer; }
+.dolpress-tr__title--no-ul { text-decoration: none; }
+.dolpress-tr--static > .dolpress-tr__title { font-weight: 600; }
+/* An $ID$-scoped body already carries its indent. */
+.dolpress-tr__body--id { margin-left: 0; }
+/* $MK$ markers are link targets; keep them clear of sticky headers. */
+.dolpress-mk,
+.dolpress-an { scroll-margin-top: 4em; }
+/* $CM$ horizontal moves are empty inline spacers. */
+.dolpress-cm { display: inline-block; }
+/* $HD$/$FO$ bands at the top and bottom of the document. */
+.dolpress-document > .dolpress-hd { display: block; margin: 0 0 1em; }
+.dolpress-document > .dolpress-fo { display: block; margin: 1em 0 0; }
+/* $PT$ prompt text; native DOC_COLOR_PMT is green. */
+.dolpress-pt { font-family: ui-monospace, monospace; }
+/* $IB$/$IS$ tags are source references. */
+.dolpress-ib,
+.dolpress-is { font-family: ui-monospace, monospace; }
+/* $ER$ only renders in the editor and preview. */
+.dolpress-er {
+  color: #c00;
+  outline: 1px dashed currentColor;
+  padding: 0 0.2em;
+}
+@media (forced-colors: active) {
+  .dolpress-er { color: Mark; }
+}

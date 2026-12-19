@@ -64,6 +64,9 @@ final class Codes {
 		'SP',
 		'SO',
 		'HC',
+		'IB',
+		'IS',
+		'ER',
 	);
 
 	public const PAIRED = array( 'TR' );
@@ -84,7 +87,8 @@ final class Codes {
 		'PL',
 		'SX',
 		'SY',
-		'CM',
+		'PT',
+		'CL',
 	);
 
 	public const BLOCK = array(

@@ -39,7 +39,7 @@ const CORE_KNOWN = [
   "WS", "WG", "WT", "WA", "WN", "WL", "WP", "WC", "WX", "WM", "WB",
   "SR", "TB", "PB", "PL", "LM", "RM", "HD", "FO", "ID", "FD", "BD", "WW", "BK",
   "SX", "SY", "CM", "AN", "MK", "CU", "PT", "CL",
-  "DA", "CB", "LS", "MU", "HX", "MA", "SP", "SO", "HC",
+  "DA", "CB", "LS", "MU", "HX", "MA", "SP", "SO", "HC", "IB", "IS", "ER",
 ];
 let KNOWN = new Set(CORE_KNOWN);
 const PAIRED = new Set(["TR"]);

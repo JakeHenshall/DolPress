@@ -13,6 +13,13 @@ use Nought\DolPress\Rendering\Html;
 use Nought\DolPress\Rendering\RenderContext;
 
 final class TextCommand extends AbstractCommand {
+	private const ATTR_FLAGS = array(
+		'UL' => 'dolpress-ul',
+		'IV' => 'dolpress-iv',
+		'BK' => 'dolpress-bk',
+		'HL' => 'dolpress-hl',
+	);
+
 	public function code(): string {
 		return 'TX';
 	}
@@ -21,14 +28,14 @@ final class TextCommand extends AbstractCommand {
 		return array(
 			'code'      => 'TX',
 			'label'     => 'Text span',
-			'help'      => 'Styled text span with optional alignment.',
+			'help'      => 'Styled text span. +CX centres, +LX/+L and +RX/+R justify left or right (block). +UL, +IV, +BK and +HL set underline, invert, blink and highlight on this span only. SX=/SY= shift it by up to 7 pixels. Accepted without web effect: +T (it always has a tag), +L/+TR/+LS (native widget behaviours; use $LK$, $TR$ or $LS$), D= (define-string indirection) and SCX= (marquee scrolling, not animated for accessibility).',
 			'group'     => 'presentation',
 			'cacheable' => true,
 			'public'    => true,
 			'preview'   => true,
-			'examples'  => array( '$TX+CX,"WELCOME TO THE TEMPLE"$' ),
+			'examples'  => array( '$TX+CX,"WELCOME TO THE TEMPLE"$', '$TX+UL,"underlined"$' ),
 			'schema'    => array(
-				'flags'      => array( 'CX', 'L', 'R', 'CLASS' ),
+				'flags'      => array( 'CX', 'L', 'R', 'LX', 'RX', 'CLASS', 'UL', 'IV', 'BK', 'HL', 'T', 'TR', 'LS', 'H' ),
 				'positional' => array(
 					array(
 						'name'     => 'TEXT',
@@ -41,30 +48,72 @@ final class TextCommand extends AbstractCommand {
 						'name' => 'CLASS',
 						'type' => 'string',
 					),
+					array(
+						'name' => 'T',
+						'type' => 'string',
+					),
+					array(
+						'name' => 'SX',
+						'type' => 'int',
+						'min'  => -7,
+						'max'  => 7,
+					),
+					array(
+						'name' => 'SY',
+						'type' => 'int',
+						'min'  => -7,
+						'max'  => 7,
+					),
+					array(
+						'name' => 'SCX',
+						'type' => 'int',
+						'min'  => 0,
+						'max'  => 255,
+					),
+					array(
+						'name' => 'D',
+						'type' => 'string',
+					),
 				),
 			),
 		);
 	}
 
 	public function render( array $arguments, array $flags, RenderContext $context ): string {
-		$text  = Html::text( (string) ( $arguments['TEXT'] ?? '' ) );
+		$text  = Html::text( (string) ( $arguments['TEXT'] ?? $arguments['T'] ?? '' ) );
 		$class = 'dolpress-tx';
-		if ( in_array( 'CX', $flags, true ) ) {
+		if ( self::flag( $flags, 'CX' ) ) {
 			$class .= ' dolpress-tx--center';
 		}
-		if ( in_array( 'L', $flags, true ) ) {
+		if ( self::flag( $flags, 'L' ) || self::flag( $flags, 'LX' ) ) {
 			$class .= ' dolpress-tx--left';
 		}
-		if ( in_array( 'R', $flags, true ) ) {
+		if ( self::flag( $flags, 'R' ) || self::flag( $flags, 'RX' ) ) {
 			$class .= ' dolpress-tx--right';
+		}
+		foreach ( self::ATTR_FLAGS as $flag => $attr_class ) {
+			if ( self::flag( $flags, $flag ) ) {
+				$class .= ' ' . $attr_class;
+			}
 		}
 		if ( ! empty( $arguments['CLASS'] ) && preg_match( '/^[a-zA-Z0-9_-]+$/', (string) $arguments['CLASS'] ) ) {
 			$class .= ' ' . $arguments['CLASS'];
 		}
 
-		$tag = array() !== array_intersect( $flags, array( 'CX', 'L', 'R' ) ) ? 'p' : 'span';
+		$sx    = (int) ( $arguments['SX'] ?? 0 );
+		$sy    = (int) ( $arguments['SY'] ?? 0 );
+		$style = 0 !== $sx || 0 !== $sy ? 'position:relative;left:' . $sx . 'px;top:' . $sy . 'px' : '';
 
-		return $this->el( $tag, $text, array( 'class' => $class ) );
+		$aligned = self::flag( $flags, 'CX' ) || self::flag( $flags, 'L' ) || self::flag( $flags, 'R' ) || self::flag( $flags, 'LX' ) || self::flag( $flags, 'RX' );
+
+		return $this->el(
+			$aligned ? 'p' : 'span',
+			$text,
+			array(
+				'class' => $class,
+				'style' => $style,
+			)
+		);
 	}
 }
 
@@ -97,6 +146,20 @@ final class BreakCommand extends AbstractCommand {
 }
 
 final class ColourCommand extends AbstractCommand {
+	private const LABELS = array(
+		'FG' => 'Foreground colour',
+		'BG' => 'Background colour',
+		'FD' => 'Default foreground colour',
+		'BD' => 'Default background colour',
+	);
+
+	private const HELP = array(
+		'FG' => 'Foreground colour for following text: a palette name or native number 0-15. $FG$ with no colour reverts to the default set by $FD$.',
+		'BG' => 'Background colour for following text: a palette name or native number 0-15. $BG$ with no colour reverts to the default set by $BD$.',
+		'FD' => 'Sets the default foreground colour (what $FG$ with no colour reverts to) and switches to it. $FD$ with no colour restores the theme colour.',
+		'BD' => 'Sets the default background colour (what $BG$ with no colour reverts to) and switches to it. $BD$ with no colour restores the theme background.',
+	);
+
 	public function __construct( private readonly string $which ) {}
 
 	public function code(): string {
@@ -106,15 +169,15 @@ final class ColourCommand extends AbstractCommand {
 	public function definition(): array {
 		return array(
 			'code'      => $this->which,
-			'label'     => 'FG' === $this->which ? 'Foreground colour' : 'Background colour',
-			'help'      => 'Apply an allowlisted 16-colour palette value.',
+			'label'     => self::LABELS[ $this->which ] ?? 'Colour',
+			'help'      => ( self::HELP[ $this->which ] ?? 'Apply an allowlisted 16-colour palette value.' ) . ' +H holds it through $CL$.',
 			'group'     => 'presentation',
 			'cacheable' => true,
 			'public'    => true,
 			'preview'   => true,
-			'examples'  => array( '$' . $this->which . ',YELLOW$' ),
+			'examples'  => array( '$' . $this->which . ',YELLOW$', '$' . $this->which . '$' ),
 			'schema'    => array(
-				'flags'      => array(),
+				'flags'      => array( 'H' ),
 				'positional' => array(
 					array(
 						'name'    => 'COLOR',
@@ -133,10 +196,27 @@ final class ColourCommand extends AbstractCommand {
 		);
 	}
 
+	/**
+	 * Native documents write colours as numbers ($FG,5$); map 0-15 onto the
+	 * palette before schema validation.
+	 */
+	public function validate( array $arguments, array $flags, RenderContext $context ): array {
+		foreach ( array( '_0', 'COLOR' ) as $key ) {
+			if ( isset( $arguments[ $key ] ) && is_numeric( $arguments[ $key ] ) ) {
+				$index = (int) $arguments[ $key ];
+				if ( isset( Html::COLOURS[ $index ] ) ) {
+					$arguments[ $key ] = Html::COLOURS[ $index ];
+				}
+			}
+		}
+
+		return parent::validate( $arguments, $flags, $context );
+	}
+
 	public function render( array $arguments, array $flags, RenderContext $context ): string {
 		$colour = strtolower( (string) ( $arguments['COLOR'] ?? 'black' ) );
-		$prop   = 'FG' === $this->which ? 'color' : 'background-color';
-		$attr   = 'FG' === $this->which ? 'data-dolpress-fg' : 'data-dolpress-bg';
+		$fg     = in_array( $this->which, array( 'FG', 'FD' ), true );
+		$attr   = $fg ? 'data-dolpress-fg' : 'data-dolpress-bg';
 
 		return sprintf(
 			'<span class="dolpress-%s dolpress-colour-%s" %s="%s"></span>',
@@ -159,15 +239,22 @@ final class ToggleCommand extends AbstractCommand {
 		return array(
 			'code'      => $this->code,
 			'label'     => $this->label,
-			'help'      => 'Toggle ' . strtolower( $this->label ) . ' for following text.',
+			'help'      => ucfirst( strtolower( $this->label ) ) . ' for following text: $' . $this->code . ',1$ turns it on, $' . $this->code . ',0$ off, and $' . $this->code . '$ with no value flips it. +H holds it through $CL$.',
 			'group'     => 'presentation',
 			'cacheable' => true,
 			'public'    => true,
 			'preview'   => true,
-			'examples'  => array( '$' . $this->code . '$' ),
+			'examples'  => array( '$' . $this->code . ',1$', '$' . $this->code . ',0$' ),
 			'schema'    => array(
-				'flags'      => array(),
-				'positional' => array(),
+				'flags'      => array( 'H' ),
+				'positional' => array(
+					array(
+						'name' => 'ON',
+						'type' => 'int',
+						'min'  => 0,
+						'max'  => 1,
+					),
+				),
 				'named'      => array(),
 			),
 		);
@@ -187,7 +274,7 @@ final class LinkCommand extends AbstractCommand {
 		return array(
 			'code'      => 'LK',
 			'label'     => 'Link',
-			'help'      => 'Safe internal or external hyperlink. DolDoc A= types are resolved; AD: is rejected.',
+			'help'      => 'Safe internal or external hyperlink. A= link types: AN:/MN: (and a bare name) link to an $AN$ or $MK$ in this document; FI:/FA:/FF:/FL:/PI:/PF:/PL: resolve a post ID or slug; a bare name with no matching target is looked up as a slug; with no URL= or A= the text is the target, as natively. AD: is rejected. Flags follow native defaults (+L +UL +T): -UL drops the underline, -L renders plain text, +T is accepted (the text is always the tag). HTML= is used as the URL when URL= is absent.',
 			'group'     => 'presentation',
 			'cacheable' => true,
 			'public'    => true,
@@ -195,6 +282,7 @@ final class LinkCommand extends AbstractCommand {
 			'examples'  => array(
 				'$LK,"Nought",URL="https://nought.digital"$',
 				'$LK,"Intro",A="FA:home,intro"$',
+				'$LK-UL,"Colours",A="MN:colours"$',
 			),
 			'schema'    => array(
 				'flags'      => array( 'L', 'UL', 'T' ),
@@ -208,6 +296,10 @@ final class LinkCommand extends AbstractCommand {
 				'named'      => array(
 					array(
 						'name' => 'URL',
+						'type' => 'url',
+					),
+					array(
+						'name' => 'HTML',
 						'type' => 'url',
 					),
 					array(
@@ -235,19 +327,52 @@ final class LinkCommand extends AbstractCommand {
 			);
 		}
 
+		$anchors = $arguments['_anchors'] ?? null;
+		if ( is_array( $anchors ) && preg_match( '/^(AN|MN):(.*)$/i', trim( $aux ), $match ) ) {
+			$id = Html::anchor_id( trim( $match[2] ) );
+			if ( ! isset( $anchors[ $id ] ) ) {
+				$result['diagnostics'][] = array(
+					'severity' => 'warning',
+					'code'     => 'W_MISSING_TARGET',
+					'message'  => sprintf( 'No $AN$ or $MK$ named "%s" in this document; the link renders as plain text.', trim( $match[2] ) ),
+				);
+			}
+		}
+
 		return $result;
 	}
 
 	public function render( array $arguments, array $flags, RenderContext $context ): string {
-		$text = Html::text( (string) ( $arguments['TEXT'] ?? '' ) );
-		$url  = (string) ( $arguments['URL'] ?? '' );
-		$aux  = (string) ( $arguments['A'] ?? '' );
-		if ( '' === $url && '' !== $aux ) {
-			$url = $this->resolve_aux( $aux, $context );
-		}
+		$label   = (string) ( $arguments['TEXT'] ?? '' );
+		$text    = Html::text( $label );
+		$url     = (string) ( $arguments['URL'] ?? '' );
+		$aux     = (string) ( $arguments['A'] ?? '' );
+		$anchors = is_array( $arguments['_anchors'] ?? null ) ? $arguments['_anchors'] : null;
+		$class   = self::flag( $flags, 'UL', true ) ? 'dolpress-lk' : 'dolpress-lk dolpress-lk--no-ul';
 
 		if ( '' === $url ) {
-			return $this->el( 'span', $text, array( 'class' => 'dolpress-lk dolpress-lk--plain' ) );
+			$url = (string) ( $arguments['HTML'] ?? '' );
+		}
+
+		// Natively a link with no A= uses its tag as the target.
+		if ( '' === $url && '' === $aux && '' !== trim( $label ) && $this->could_be_target( $label, $anchors ) ) {
+			$aux = $label;
+		}
+
+		if ( '' === $url && '' !== $aux ) {
+			$url = $this->resolve_aux( $aux, $context, $anchors );
+		}
+
+		// In-page fragments are built from Html::anchor_id() and already safe;
+		// everything else (including dolpress/resolve_link results) is escaped
+		// as a URL, which also drops disallowed protocols.
+		if ( '' !== $url && ! str_starts_with( $url, '#' ) ) {
+			$url = esc_url( $url );
+		}
+
+		// -L: the entry does not behave as a link.
+		if ( '' === $url || ! self::flag( $flags, 'L', true ) ) {
+			return $this->el( 'span', $text, array( 'class' => $class . ' dolpress-lk--plain' ) );
 		}
 
 		$plain = str_starts_with( strtoupper( $aux ), 'PI:' )
@@ -258,7 +383,7 @@ final class LinkCommand extends AbstractCommand {
 			'a',
 			$text,
 			array(
-				'class' => $plain ? 'dolpress-lk dolpress-lk--plain' : 'dolpress-lk',
+				'class' => $plain ? $class . ' dolpress-lk--plain' : $class,
 				'href'  => $url,
 				'title' => (string) ( $arguments['TITLE'] ?? '' ),
 				'rel'   => str_starts_with( $url, '#' ) || ( function_exists( 'home_url' ) && str_starts_with( $url, home_url() ) )
@@ -268,16 +393,35 @@ final class LinkCommand extends AbstractCommand {
 		);
 	}
 
-	private function resolve_aux( string $aux, RenderContext $context ): string {
-		$aux  = trim( $aux );
-		$type = 'FI';
-		$rest = $aux;
-		if ( preg_match( '/^([A-Za-z]{2}):(.*)$/', $aux, $match ) ) {
+	/**
+	 * A tag-only link is only resolved when it names an in-document target or
+	 * looks like a slug/path, so prose such as "Read more" costs no query.
+	 *
+	 * @param array<string, true>|null $anchors
+	 */
+	private function could_be_target( string $label, ?array $anchors ): bool {
+		if ( null !== $anchors && isset( $anchors[ Html::anchor_id( $label ) ] ) ) {
+			return true;
+		}
+
+		return 1 === preg_match( '/^[A-Za-z]{2}:\S|^[a-z0-9][a-z0-9_\/-]*$/', trim( $label ) );
+	}
+
+	/**
+	 * @param array<string, true>|null $anchors Base ids of in-document targets,
+	 *                                          or null when unknown.
+	 */
+	private function resolve_aux( string $aux, RenderContext $context, ?array $anchors ): string {
+		$aux    = trim( $aux );
+		$type   = '';
+		$rest   = $aux;
+		$prefix = preg_match( '/^([A-Za-z]{2}):(.*)$/', $aux, $match );
+		if ( $prefix ) {
 			$type = strtoupper( $match[1] );
 			$rest = $match[2];
 		}
 
-		$filtered = apply_filters( 'dolpress/resolve_link', null, $type, $rest, $context );
+		$filtered = apply_filters( 'dolpress/resolve_link', null, '' === $type ? 'FI' : $type, $rest, $context );
 		if ( is_string( $filtered ) && '' !== $filtered ) {
 			return $filtered;
 		}
@@ -286,12 +430,24 @@ final class LinkCommand extends AbstractCommand {
 			return '';
 		}
 
-		if ( 'AN' === $type || ( '' !== $rest && ! str_contains( $rest, '/' ) && 'AN' === $type ) ) {
-			return '#' . AnchorCommand::id_for( $rest );
+		// AN: names an anchor; MN: (natively a manual page for a symbol) names
+		// an $AN$ or $MK$ in this document. A missing target renders as text.
+		if ( 'AN' === $type || 'MN' === $type ) {
+			$id = Html::anchor_id( trim( $rest ) );
+			if ( null !== $anchors && ! isset( $anchors[ $id ] ) ) {
+				return '';
+			}
+			return '#' . $id;
 		}
 
-		if ( 'MN' === $type ) {
-			return '#dolpress-mn-' . AnchorCommand::id_for( $rest );
+		// A bare name that matches an in-document target links to it before
+		// it is tried as a post slug.
+		if ( '' === $type && '' !== $rest && null !== $anchors && isset( $anchors[ Html::anchor_id( $rest ) ] ) ) {
+			return '#' . Html::anchor_id( $rest );
+		}
+
+		if ( '' === $type ) {
+			$type = 'FI';
 		}
 
 		$parts  = array_map( 'trim', explode( ',', $rest ) );
@@ -304,7 +460,7 @@ final class LinkCommand extends AbstractCommand {
 				return '';
 			}
 			if ( 'FA' === $type ) {
-				$url .= '#' . AnchorCommand::id_for( $extra );
+				$url .= '#' . Html::anchor_id( $extra );
 			} elseif ( 'FL' === $type || 'PL' === $type ) {
 				$url .= '#L' . preg_replace( '/[^0-9]/', '', $extra );
 			} elseif ( ( 'FF' === $type || 'PF' === $type ) && '' !== $extra ) {
@@ -312,10 +468,6 @@ final class LinkCommand extends AbstractCommand {
 			}
 
 			return $url;
-		}
-
-		if ( '' !== $rest && ! str_contains( $aux, ':' ) ) {
-			return '#' . AnchorCommand::id_for( $aux );
 		}
 
 		return '';
@@ -382,7 +534,7 @@ final class ButtonCommand extends AbstractCommand {
 		return array(
 			'code'      => 'BT',
 			'label'     => 'Button',
-			'help'      => 'Button mapped to an allowlisted action.',
+			'help'      => 'Button mapped to an allowlisted action. Native default flags are +X +B +T: -B drops the border; +X (send <ESC> to leave the menu) and +T (has a tag) are accepted without web effect.',
 			'group'     => 'presentation',
 			'cacheable' => true,
 			'public'    => true,
@@ -443,14 +595,14 @@ final class ButtonCommand extends AbstractCommand {
 
 		$attrs = array(
 			'type'                 => 'button',
-			'class'                => 'dolpress-bt',
+			'class'                => self::flag( $flags, 'B', true ) ? 'dolpress-bt' : 'dolpress-bt dolpress-bt--borderless',
 			'data-dolpress-action' => $action,
 		);
 		if ( 'url' === $action && ! empty( $arguments['URL'] ) ) {
 			$attrs['data-dolpress-url'] = (string) $arguments['URL'];
 		}
 		if ( 'jump' === $action && ! empty( $arguments['AN'] ) ) {
-			$attrs['data-dolpress-target'] = AnchorCommand::id_for( (string) $arguments['AN'] );
+			$attrs['data-dolpress-target'] = Html::anchor_id( (string) $arguments['AN'] );
 		}
 		if ( ! empty( $arguments['LE'] ) ) {
 			$attrs['data-dolpress-le'] = (string) $arguments['LE'];
@@ -469,13 +621,13 @@ final class TreeCommand extends AbstractCommand {
 		return array(
 			'code'      => 'TR',
 			'label'     => 'Tree section',
-			'help'      => 'Collapsible tree. Close with $/TR$ or native $ID$ indent scope.',
+			'help'      => 'Collapsible tree branch. Close with $/TR$ or native $ID$ indent scope. Native default flags are +TR +C +CA +UL +T: trees start collapsed (-C or OPEN=1 starts open), the title is underlined (-UL drops it), and -CA or -TR makes a fixed, always-open section. +T is accepted (the title is the tag).',
 			'group'     => 'presentation',
 			'cacheable' => true,
 			'public'    => true,
 			'preview'   => true,
 			'paired'    => true,
-			'examples'  => array( '$TR,TITLE="Details"$Hidden$/TR$', '$TR,"Branch"$ $ID,2$Body$ID,-2$' ),
+			'examples'  => array( '$TR,TITLE="Details"$Hidden$/TR$', '$TR,"Branch"$ $ID,2$Body$ID,-2$', '$TR-C,"Open branch"$$ID,2$Body$ID,-2$' ),
 			'schema'    => array(
 				'flags'      => array( 'OPEN', 'C', 'CA', 'TR', 'UL', 'T' ),
 				'positional' => array(
@@ -502,17 +654,35 @@ final class TreeCommand extends AbstractCommand {
 	}
 
 	public function render( array $arguments, array $flags, RenderContext $context ): string {
-		$open = ! empty( $arguments['OPEN'] ) || in_array( 'OPEN', $flags, true );
-		if ( in_array( 'C', $flags, true ) ) {
+		// Native trees start collapsed (+C by default); -C or OPEN starts open,
+		// an explicit +C wins over OPEN.
+		$open = ! empty( $arguments['OPEN'] ) || in_array( 'OPEN', $flags, true ) || in_array( '-C', $flags, true );
+		if ( in_array( 'C', $flags, true ) || in_array( '+C', $flags, true ) ) {
 			$open = false;
 		}
-		$title = Html::text( (string) ( $arguments['TITLE'] ?? 'Section' ) );
-		$inner = (string) ( $arguments['_children'] ?? '' );
+
+		$title_class = self::flag( $flags, 'UL', true ) ? 'dolpress-tr__title' : 'dolpress-tr__title dolpress-tr__title--no-ul';
+		$title       = Html::text( (string) ( $arguments['TITLE'] ?? 'Section' ) );
+		$inner       = (string) ( $arguments['_children'] ?? '' );
+		$body_class  = empty( $arguments['_indented'] ) ? 'dolpress-tr__body' : 'dolpress-tr__body dolpress-tr__body--id';
+
+		// -CA (not collapsable) or -TR (not a tree): a fixed section.
+		if ( ! self::flag( $flags, 'CA', true ) || ! self::flag( $flags, 'TR', true ) ) {
+			return sprintf(
+				'<div class="dolpress-tr dolpress-tr--static"><div class="%s">%s</div><div class="%s">%s</div></div>',
+				esc_attr( $title_class ),
+				$title,
+				esc_attr( $body_class ),
+				$inner
+			);
+		}
 
 		return sprintf(
-			'<details class="dolpress-tr"%s><summary>%s</summary><div class="dolpress-tr__body">%s</div></details>',
+			'<details class="dolpress-tr"%s><summary class="%s">%s</summary><div class="%s">%s</div></details>',
 			$open ? ' open' : '',
+			esc_attr( $title_class ),
 			$title,
+			esc_attr( $body_class ),
 			$inner
 		);
 	}
