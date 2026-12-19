@@ -1,0 +1,379 @@
+# Copyright (C) 2026 Nought Digital
+# This file is distributed under the GPL-2.0-or-later.
+msgid ""
+msgstr ""
+"Project-Id-Version: DolPress 0.1.0\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/dolpress\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"POT-Creation-Date: 2026-12-19T12:52:08+00:00\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"X-Generator: WP-CLI 2.12.0\n"
+"X-Domain: dolpress\n"
+
+#. Plugin Name of the plugin
+#: dolpress.php
+#: includes/Admin/SettingsPage.php:26
+#: includes/Admin/SettingsPage.php:27
+#: includes/Admin/SettingsPage.php:232
+msgid "DolPress"
+msgstr ""
+
+#. Plugin URI of the plugin
+#. Author URI of the plugin
+#: dolpress.php
+msgid "https://nought.digital"
+msgstr ""
+
+#. Description of the plugin
+#: dolpress.php
+msgid "A DolDoc-inspired document editor for WordPress by Nought Digital."
+msgstr ""
+
+#. Author of the plugin
+#: dolpress.php
+msgid "Nought Digital"
+msgstr ""
+
+#: includes/Activator.php:35
+msgid "DolPress activation failed"
+msgstr ""
+
+#: includes/Admin/EditorReplacement.php:100
+msgid "DolPress requires JavaScript. Use safe mode to restore the native editor."
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:126
+msgid "Source"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:127
+msgid "Rendered"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:128
+msgid "Split"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:129
+msgid "Editor view"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:130
+msgid "Insert command"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:131
+msgid "Open native editor (safe mode)"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:132
+msgid "Tree"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:133
+msgid "Field"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:134
+msgid "Sprite"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:135
+msgid "Search commands"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:136
+msgid "Insert"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:137
+msgid "Cancel"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:138
+msgid "Diagnostics"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:139
+msgid "Editor status"
+msgstr ""
+
+#. translators: 1: line number, 2: column number.
+#: includes/Admin/EditorScreen.php:141
+#, php-format
+msgid "Line %1$d, column %2$d"
+msgstr ""
+
+#. translators: %d: document size in bytes.
+#: includes/Admin/EditorScreen.php:143
+#, php-format
+msgid "%d bytes"
+msgstr ""
+
+#. translators: 1: severity (error, warning), 2: diagnostic code, 3: line number, 4: column number, 5: message.
+#: includes/Admin/EditorScreen.php:145
+#, php-format
+msgid "%1$s %2$s at line %3$d, column %4$d: %5$s"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:146
+msgid "error"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:147
+msgid "warning"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:148
+msgid "info"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:149
+msgid "Saved"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:150
+msgid "Unsaved changes"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:151
+msgid "Autosaved"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:152
+msgid "Saving…"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:153
+msgid "Save blocked: changed elsewhere"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:154
+msgid "Save failed"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:155
+msgid "No errors"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:156
+msgid "Has errors"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:157
+msgid "Preview updated."
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:158
+msgid "Preview failed."
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:159
+msgid "Preview failed. Use safe mode if the editor cannot recover."
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:160
+msgid "Save failed."
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:161
+msgid "Saved."
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:162
+msgid "This document was changed somewhere else since you opened it. Saving is paused so neither version is lost."
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:163
+msgid "Load the latest version"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:164
+msgid "Save mine anyway"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:165
+msgid "Your text before loading the latest version"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:166
+msgid "Copy my text"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:167
+msgid "Your text was copied to the clipboard."
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:168
+msgid "Copy failed. Select the text in the box and copy it manually."
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:169
+msgid "Dismiss"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:170
+msgid "Latest version loaded. Your previous text is kept below."
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:171
+msgid "Could not load the latest version."
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:172
+msgid "Sprite inserted. It is stored when you save the post."
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:173
+msgid "No free sprite slots are left in this document."
+msgstr ""
+
+#: includes/Admin/SafeMode.php:66
+msgid "DolPress emergency disable is on. Gutenberg or the Classic Editor is restored until you turn this off."
+msgstr ""
+
+#: includes/Admin/SafeMode.php:70
+msgid "DolPress safe mode is active for this request."
+msgstr ""
+
+#: includes/Admin/SafeMode.php:79
+msgid "Settings"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:48
+msgid "Editor"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:50
+msgid "DolPress replaces Gutenberg for selected public post types. Internal WordPress types cannot be enabled."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:55
+#: includes/Admin/SettingsPage.php:94
+msgid "Enabled post types"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:56
+msgid "Default editor mode"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:57
+msgid "Strict publishing diagnostics"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:57
+msgid "Warn authors before publishing documents with structural errors."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:58
+msgid "Public invalid-command behaviour"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:59
+msgid "Allowed public meta keys"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:60
+msgid "Allowed named macros"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:61
+msgid "Allow $HC$ HTML"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:61
+msgid "Emit kses-filtered HTML from $HC$. Off by default."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:62
+msgid "Maximum loops per document"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:63
+msgid "Maximum commands per document"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:64
+msgid "Cache rendered output"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:65
+msgid "Fallback behaviour"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:66
+msgid "Emergency disable"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:66
+msgid "Disable editor replacement globally without deleting content."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:67
+msgid "Delete data on uninstall"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:67
+msgid "When unchecked, settings are preserved after uninstall. Posts are never deleted."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:135
+msgid "Hide from visitors"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:136
+msgid "Show escaped source"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:146
+msgid "Escaped source"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:147
+msgid "Cached snapshot when available"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:161
+msgid "One public meta key per line. Keys beginning with an underscore are rejected."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:174
+msgid "Named plugin macros that may run from $MA$. Built-in actions (top, print, jump, url) do not need listing."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:229
+msgid "You do not have permission to manage DolPress settings."
+msgstr ""
+
+#: includes/Commands/SpriteCommands.php:164
+msgid "Play song"
+msgstr ""
+
+#: includes/Commands/WordPressCommands.php:451
+msgid "Breadcrumb"
+msgstr ""
+
+#: includes/Rendering/Frontend.php:120
+msgid "DolPress is showing escaped source because rendering is unavailable."
+msgstr ""
+
+#: includes/Rendering/Renderer.php:47
+msgid "Save fields"
+msgstr ""
+
+#: includes/Rest/PreviewController.php:106
+#: includes/Rest/PreviewController.php:149
+msgid "Source exceeds the maximum document size."
+msgstr ""
+
+#: includes/Rest/PreviewController.php:114
+msgid "Too many render requests; try again shortly."
+msgstr ""
+
+#: includes/Rest/PreviewController.php:139
+msgid "Too many parse requests; try again shortly."
+msgstr ""

@@ -39,8 +39,8 @@ require_once DOLPRESS_PATH . 'includes/functions.php';
 
 register_activation_hook(
 	DOLPRESS_FILE,
-	static function (): void {
-		Nought\DolPress\Activator::activate();
+	static function ( $network_wide = false ): void {
+		Nought\DolPress\Activator::activate( (bool) $network_wide );
 	}
 );
 

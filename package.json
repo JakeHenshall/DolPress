@@ -10,7 +10,9 @@
     "test:budgets": "node tests/js/check-budgets.cjs",
     "typecheck": "tsc --noEmit",
     "audit": "npm audit --audit-level=high",
-    "watch": "esbuild src/editor/index.ts --bundle --format=iife --outfile=assets/dist/editor.js --watch"
+    "watch": "esbuild src/editor/index.ts --bundle --format=iife --outfile=assets/dist/editor.js --watch",
+    "package": "npm run build && php bin/package.php",
+    "make-pot": "wp i18n make-pot . languages/dolpress.pot --slug=dolpress --domain=dolpress --exclude=vendor,node_modules,TempleOS-archive,dist,assets,tests,test-results,playwright-report"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",

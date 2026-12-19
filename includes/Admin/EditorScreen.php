@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace Nought\DolPress\Admin;
 
 use Nought\DolPress\Contracts\CommandRegistryInterface;
+use Nought\DolPress\Support\BinStore;
 use Nought\DolPress\Support\SettingsRepository;
 
 final class EditorScreen {
@@ -37,6 +38,12 @@ final class EditorScreen {
 		if ( ! $replacement->should_replace( $post ) ) {
 			return;
 		}
+
+		// DolPress autosaves through REST itself; core's autosave.js would run a
+		// second autosave and its own leave prompt. Heartbeat stays for post locks
+		// (it was only enqueued as an autosave dependency).
+		wp_dequeue_script( 'autosave' );
+		wp_enqueue_script( 'heartbeat' );
 
 		$script = DOLPRESS_PATH . 'assets/dist/editor.js';
 		$style  = DOLPRESS_PATH . 'assets/dist/editor.css';
@@ -69,6 +76,11 @@ final class EditorScreen {
 			? $user_mode
 			: (string) $this->settings->get( 'default_mode', 'source' );
 
+		// The REST autosave endpoint updates the post itself only for the
+		// author's own drafts; otherwise it writes an autosave revision.
+		$autosave_updates_post = in_array( $post->post_status, array( 'draft', 'auto-draft' ), true )
+			&& get_current_user_id() === (int) $post->post_author;
+
 		return array(
 			'version'      => DOLPRESS_VERSION,
 			'grammar'      => DOLPRESS_GRAMMAR_VERSION,
@@ -76,6 +88,8 @@ final class EditorScreen {
 			'source'       => $post->post_content,
 			'modifiedGmt'  => mysql_to_rfc3339( $post->post_modified_gmt ),
 			'mode'         => $mode,
+			'binNums'      => ( new BinStore() )->numbers( $post->ID ),
+			'autosavePost' => $autosave_updates_post,
 			'settings'     => array(
 				'strictDiagnostics' => (bool) $this->settings->get( 'strict_diagnostics', false ),
 				'maxSourceBytes'    => (int) $this->settings->get( 'max_source_bytes', 102400 ),
@@ -91,6 +105,7 @@ final class EditorScreen {
 				'schema'   => rest_url( 'dolpress/v1/commands' ),
 				'post'     => rest_url( $this->rest_route( $post ) ),
 				'autosave' => rest_url( $this->rest_route( $post ) . '/autosaves' ),
+				'current'  => add_query_arg( 'context', 'edit', rest_url( $this->rest_route( $post ) ) ),
 				'form'     => rest_url( 'dolpress/v1/form' ),
 				'bins'     => rest_url( 'dolpress/v1/bins' ),
 				'macro'    => rest_url( 'dolpress/v1/macro' ),
@@ -104,17 +119,69 @@ final class EditorScreen {
 			'safeModeUrl'  => current_user_can( 'manage_options' ) ? $this->safe_mode->bypass_url( $post->ID ) : '',
 			'previewUrl'   => get_preview_post_link( $post ),
 			'workerUrl'    => DOLPRESS_URL . 'assets/dist/parser-worker.js',
-			'strings'      => array(
-				'source'        => __( 'Source', 'dolpress' ),
-				'rendered'      => __( 'Rendered', 'dolpress' ),
-				'split'         => __( 'Split', 'dolpress' ),
-				'save'          => __( 'Save', 'dolpress' ),
-				'preview'       => __( 'Preview', 'dolpress' ),
-				'palette'       => __( 'Insert command', 'dolpress' ),
-				'recovery'      => __( 'Open native editor (safe mode)', 'dolpress' ),
-				/* translators: %d: number of structural errors in the document. */
-				'strictConfirm' => __( 'This document has %d structural error(s). Publish anyway?', 'dolpress' ),
-			),
+			'strings'      => $this->strings(),
+		);
+	}
+
+	/**
+	 * Every user-visible string in the editor UI. Placeholders use sprintf
+	 * syntax and are filled in by the editor script.
+	 *
+	 * @return array<string, string>
+	 */
+	public function strings(): array {
+		return array(
+			'source'         => __( 'Source', 'dolpress' ),
+			'rendered'       => __( 'Rendered', 'dolpress' ),
+			'split'          => __( 'Split', 'dolpress' ),
+			'editorView'     => __( 'Editor view', 'dolpress' ),
+			'palette'        => __( 'Insert command', 'dolpress' ),
+			'recovery'       => __( 'Open native editor (safe mode)', 'dolpress' ),
+			'tree'           => __( 'Tree', 'dolpress' ),
+			'field'          => __( 'Field', 'dolpress' ),
+			'sprite'         => __( 'Sprite', 'dolpress' ),
+			'searchCommands' => __( 'Search commands', 'dolpress' ),
+			'insert'         => __( 'Insert', 'dolpress' ),
+			'cancel'         => __( 'Cancel', 'dolpress' ),
+			'diagnostics'    => __( 'Diagnostics', 'dolpress' ),
+			'status'         => __( 'Editor status', 'dolpress' ),
+			/* translators: 1: line number, 2: column number. */
+			'cursor'         => __( 'Line %1$d, column %2$d', 'dolpress' ),
+			/* translators: %d: document size in bytes. */
+			'size'           => __( '%d bytes', 'dolpress' ),
+			/* translators: 1: severity (error, warning), 2: diagnostic code, 3: line number, 4: column number, 5: message. */
+			'diagnostic'     => __( '%1$s %2$s at line %3$d, column %4$d: %5$s', 'dolpress' ),
+			'error'          => __( 'error', 'dolpress' ),
+			'warning'        => __( 'warning', 'dolpress' ),
+			'info'           => __( 'info', 'dolpress' ),
+			'saved'          => __( 'Saved', 'dolpress' ),
+			'unsaved'        => __( 'Unsaved changes', 'dolpress' ),
+			'autosaved'      => __( 'Autosaved', 'dolpress' ),
+			'saving'         => __( 'Saving…', 'dolpress' ),
+			'conflict'       => __( 'Save blocked: changed elsewhere', 'dolpress' ),
+			'saveError'      => __( 'Save failed', 'dolpress' ),
+			'parseOk'        => __( 'No errors', 'dolpress' ),
+			'parseErrors'    => __( 'Has errors', 'dolpress' ),
+			'previewUpdated' => __( 'Preview updated.', 'dolpress' ),
+			'previewFailed'  => __( 'Preview failed.', 'dolpress' ),
+			'previewHelp'    => __( 'Preview failed. Use safe mode if the editor cannot recover.', 'dolpress' ),
+			'previewHelpNoAdmin' => __( 'Preview failed. Ask an administrator if the editor cannot recover.', 'dolpress' ),
+			/* translators: %d: number of structural errors in the document. */
+			'strictConfirm'  => __( 'This document has %d structural error(s). Publish anyway?', 'dolpress' ),
+			'saveFailed'     => __( 'Save failed.', 'dolpress' ),
+			'savedNotice'    => __( 'Saved.', 'dolpress' ),
+			'conflictNotice' => __( 'This document was changed somewhere else since you opened it. Saving is paused so neither version is lost.', 'dolpress' ),
+			'loadLatest'     => __( 'Load the latest version', 'dolpress' ),
+			'saveMine'       => __( 'Save mine anyway', 'dolpress' ),
+			'recoveryText'   => __( 'Your text before loading the latest version', 'dolpress' ),
+			'copyText'       => __( 'Copy my text', 'dolpress' ),
+			'copied'         => __( 'Your text was copied to the clipboard.', 'dolpress' ),
+			'copyFailed'     => __( 'Copy failed. Select the text in the box and copy it manually.', 'dolpress' ),
+			'dismiss'        => __( 'Dismiss', 'dolpress' ),
+			'loadedLatest'   => __( 'Latest version loaded. Your previous text is kept below.', 'dolpress' ),
+			'loadFailed'     => __( 'Could not load the latest version.', 'dolpress' ),
+			'spriteAdded'    => __( 'Sprite inserted. It is stored when you save the post.', 'dolpress' ),
+			'binsFull'       => __( 'No free sprite slots are left in this document.', 'dolpress' ),
 		);
 	}
 

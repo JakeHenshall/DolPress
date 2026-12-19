@@ -14,6 +14,21 @@ use Nought\DolPress\Support\BinStore;
 use Nought\DolPress\Support\SettingsRepository;
 
 final class DocumentController {
+	/** REST field on enabled post types: bins saved atomically with a post update. */
+	public const REST_FIELD = 'dolpress_bins';
+
+	/** Hidden classic-form field (JSON) carrying the editor's unsaved bins. */
+	public const FORM_FIELD = 'dolpress_pending_bins';
+
+	public const FORM_NONCE = 'dolpress_bins_nonce';
+
+	/**
+	 * Bins captured before a revision restore, for revisions that predate bin revisioning.
+	 *
+	 * @var array<int, list<array{num: int, tag: string, data: string}>>
+	 */
+	private array $restore_keep = array();
+
 	public function __construct(
 		private readonly SettingsRepository $settings,
 		private readonly BinStore $bins,
@@ -22,9 +37,139 @@ final class DocumentController {
 
 	public function register(): void {
 		add_action( 'rest_api_init', array( $this, 'routes' ) );
+		add_action( 'save_post', array( $this, 'persist_submitted_bins' ), 10, 2 );
+		add_filter( 'wp_post_revision_meta_keys', array( $this, 'revision_meta_keys' ), 10, 2 );
+		add_action( 'wp_restore_post_revision', array( $this, 'before_restore' ), 9, 2 );
+		add_action( 'wp_restore_post_revision', array( $this, 'after_restore' ), 11, 2 );
+	}
+
+	public static function form_nonce_action( int $post_id ): string {
+		return 'dolpress_bins_' . $post_id;
+	}
+
+	/**
+	 * Revision sprite bins with the post (WP 6.4+), so restoring a revision
+	 * restores the sprites its source refers to.
+	 *
+	 * @param mixed $keys
+	 * @param mixed $post_type
+	 * @return array<mixed>
+	 */
+	public function revision_meta_keys( $keys, $post_type = '' ): array {
+		unset( $post_type );
+		$keys = is_array( $keys ) ? $keys : array();
+		if ( ! in_array( BinStore::META_KEY, $keys, true ) ) {
+			$keys[] = BinStore::META_KEY;
+		}
+
+		return $keys;
+	}
+
+	/**
+	 * Core deletes revisioned meta before copying it from the revision. A
+	 * revision saved before bins were revisioned has no bins row; restoring it
+	 * would wipe every sprite, so remember the current bins and put them back.
+	 */
+	public function before_restore( int $post_id, int $revision_id ): void {
+		if ( function_exists( 'metadata_exists' ) && metadata_exists( 'post', $revision_id, BinStore::META_KEY ) ) {
+			return;
+		}
+
+		$this->restore_keep[ $post_id ] = $this->bins->stored( $post_id );
+	}
+
+	public function after_restore( int $post_id, int $revision_id ): void {
+		unset( $revision_id );
+		if ( ! isset( $this->restore_keep[ $post_id ] ) ) {
+			return;
+		}
+
+		$keep = $this->restore_keep[ $post_id ];
+		unset( $this->restore_keep[ $post_id ] );
+		if ( array() !== $keep ) {
+			$this->bins->put( $post_id, $keep );
+		}
+	}
+
+	/**
+	 * Native Publish / Update / Save Draft submit: store bins the editor kept
+	 * pending. Runs on save_post, before core saves the revision on
+	 * wp_after_insert_post, so the new revision includes them. Revisions and
+	 * autosaves (including a published post's preview) are skipped, so live
+	 * meta never changes without a real save.
+	 */
+	public function persist_submitted_bins( int $post_id, \WP_Post $post ): void {
+		unset( $post );
+		if ( ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) || wp_is_post_revision( $post_id ) || wp_is_post_autosave( $post_id ) ) {
+			return;
+		}
+
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified below.
+		if ( empty( $_POST[ self::FORM_FIELD ] ) || empty( $_POST[ self::FORM_NONCE ] ) ) {
+			return;
+		}
+
+		$nonce = sanitize_text_field( wp_unslash( (string) $_POST[ self::FORM_NONCE ] ) );
+		if ( ! wp_verify_nonce( $nonce, self::form_nonce_action( $post_id ) ) || ! current_user_can( 'edit_post', $post_id ) ) {
+			return;
+		}
+
+		// JSON of {num, tag, base64 data}; decoded and size-checked by BinStore::from_transport().
+		$raw = json_decode( wp_unslash( (string) $_POST[ self::FORM_FIELD ] ), true ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+		$this->bins->merge( $post_id, BinStore::from_transport( $raw, $this->max_bins() ) );
+	}
+
+	/**
+	 * REST field update callback (wp/v2 posts update). Core runs it before
+	 * wp_after_insert_post, so the revision for this save includes the bins.
+	 *
+	 * @param mixed $value
+	 * @param mixed $post
+	 */
+	public function update_bins_field( $value, $post ): bool {
+		if ( ! $post instanceof \WP_Post || ! current_user_can( 'edit_post', $post->ID ) ) {
+			return false;
+		}
+
+		return $this->bins->merge( $post->ID, BinStore::from_transport( $value, $this->max_bins() ) );
+	}
+
+	private function max_bins(): int {
+		return (int) $this->settings->get( 'max_media_count', 40 );
 	}
 
 	public function routes(): void {
+		$types = array_values(
+			array_filter(
+				(array) $this->settings->get( 'enabled_post_types', array() ),
+				static fn( $type ): bool => is_string( $type ) && post_type_exists( $type )
+			)
+		);
+		if ( array() !== $types ) {
+			register_rest_field(
+				$types,
+				self::REST_FIELD,
+				array(
+					'get_callback'    => null,
+					'update_callback' => array( $this, 'update_bins_field' ),
+					'schema'          => array(
+						'description' => 'DolPress sprite bins to add or replace (base64 data).',
+						'type'        => 'array',
+						'context'     => array( 'edit' ),
+						'items'       => array(
+							'type'       => 'object',
+							'properties' => array(
+								'num'  => array( 'type' => 'integer' ),
+								'tag'  => array( 'type' => 'string' ),
+								'data' => array( 'type' => 'string' ),
+							),
+						),
+					),
+				)
+			);
+		}
+
 		register_rest_route(
 			'dolpress/v1',
 			'/form',
@@ -126,22 +271,11 @@ final class DocumentController {
 			return new \WP_REST_Response( array( 'ok' => false ), 400 );
 		}
 
-		$bins = array();
-		$max  = (int) $this->settings->get( 'max_media_count', 40 );
-		foreach ( array_slice( $raw, 0, $max ) as $item ) {
-			if ( ! is_array( $item ) || ! is_scalar( $item['data'] ?? '' ) || ! is_scalar( $item['tag'] ?? '' ) ) {
-				continue;
-			}
-			$data   = (string) ( $item['data'] ?? '' );
-			$bin    = base64_decode( $data, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- binary sprite transport.
-			$bins[] = array(
-				'num'  => (int) ( $item['num'] ?? 0 ),
-				'tag'  => (string) ( $item['tag'] ?? '' ),
-				'data' => is_string( $bin ) && '' !== $bin ? $bin : $data,
-			);
-		}
-
-		$ok = $this->bins->put( $post_id, $bins );
+		// merge=true adds/replaces by number; the default replaces the whole set.
+		$bins = BinStore::from_transport( $raw, $this->max_bins() );
+		$ok   = true === rest_sanitize_boolean( (string) $request->get_param( 'merge' ) )
+			? $this->bins->merge( $post_id, $bins )
+			: $this->bins->put( $post_id, $bins );
 
 		return new \WP_REST_Response( array( 'ok' => $ok ) );
 	}

@@ -12,6 +12,7 @@ namespace Nought\DolPress\Rest;
 use Nought\DolPress\Contracts\ParserInterface;
 use Nought\DolPress\Contracts\RendererInterface;
 use Nought\DolPress\Rendering\RenderContext;
+use Nought\DolPress\Support\BinStore;
 use Nought\DolPress\Support\SettingsRepository;
 
 final class PreviewController {
@@ -44,6 +45,11 @@ final class PreviewController {
 					'source' => array(
 						'type'     => 'string',
 						'required' => true,
+					),
+					'bins'   => array(
+						'description' => 'Unsaved sprite bins to render with, never stored.',
+						'type'        => 'array',
+						'required'    => false,
 					),
 				),
 			)
@@ -113,7 +119,10 @@ final class PreviewController {
 		$post_id = (int) $request->get_param( 'postId' );
 
 		$context = RenderContext::for_post( $post_id, true, true );
-		$result  = $this->renderer->render( $source, $context );
+		// Sprites the author inserted but has not saved are visible to BinStore
+		// lookups for this render only; live post meta is untouched.
+		$pending = BinStore::from_transport( $request->get_param( 'bins' ), (int) $this->settings->get( 'max_media_count', 40 ) );
+		$result  = BinStore::with_pending( $post_id, $pending, fn() => $this->renderer->render( $source, $context ) );
 
 		return new \WP_REST_Response(
 			array(

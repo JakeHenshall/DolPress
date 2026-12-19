@@ -36,6 +36,18 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npm run test:budgets
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+          extensions: zip
+      - name: Build plugin ZIP
+        run: php bin/package.php
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dolpress-plugin-zip
+          path: dist/*.zip
+          if-no-files-found: error
 
   e2e:
     runs-on: ubuntu-latest

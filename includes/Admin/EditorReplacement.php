@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Nought\DolPress\Admin;
 
+use Nought\DolPress\Rest\DocumentController;
 use Nought\DolPress\Support\PostTypePolicy;
 use Nought\DolPress\Support\SettingsRepository;
 
@@ -101,5 +102,9 @@ final class EditorReplacement {
 		// Kept for form submission only; `hidden` stops screen readers reaching a
 		// second, unlabeled copy of the source (hidden controls still submit).
 		echo '<textarea id="content" name="content" class="dolpress-source-fallback" hidden>' . esc_textarea( $post->post_content ) . '</textarea>';
+		// Sprite bins inserted in the editor stay pending until a real save; the
+		// native submit carries them here (see DocumentController::persist_submitted_bins()).
+		echo '<input type="hidden" id="dolpress-pending-bins" name="' . esc_attr( DocumentController::FORM_FIELD ) . '" value="" />';
+		wp_nonce_field( DocumentController::form_nonce_action( $post->ID ), DocumentController::FORM_NONCE, false );
 	}
 }

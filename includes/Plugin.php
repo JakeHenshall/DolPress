@@ -89,7 +89,14 @@ final class Plugin {
 	}
 
 	public function register(): void {
-		load_plugin_textdomain( 'dolpress', false, dirname( DOLPRESS_BASENAME ) . '/languages' );
+		// Stored version differs from the code (update without reactivation): upgrade this site.
+		if ( Activator::maybe_upgrade() ) {
+			$this->settings->flush_cache();
+		}
+
+		// Translations must not load before init (WP 6.7 notices otherwise).
+		add_action( 'init', array( self::class, 'load_textdomain' ), 0 );
+		add_action( 'wp_initialize_site', array( Activator::class, 'initialize_site' ), 200 );
 
 		$this->settings_page->register();
 		$this->safe_mode->register();
@@ -103,6 +110,10 @@ final class Plugin {
 		$this->document_controller->register();
 		$this->commands->register();
 		$this->parser->refresh_known();
+	}
+
+	public static function load_textdomain(): void {
+		load_plugin_textdomain( 'dolpress', false, dirname( plugin_basename( DOLPRESS_FILE ) ) . '/languages' );
 	}
 
 	public function settings(): SettingsRepository {
