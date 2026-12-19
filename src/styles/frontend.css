@@ -168,3 +168,13 @@
     outline: 3px solid Highlight;
   }
 }
+
+/* Widgets and runtime */
+.dolpress-ma:not(.dolpress-ma--blocked),
+.dolpress-mu { text-decoration: underline; }
+.dolpress-ma--plain,
+.dolpress-mu--plain { text-decoration: none; }
+.dolpress-da__suffix { margin-left: 0.25em; }
+.dolpress-sp-figure--fst { position: relative; display: inline-block; }
+.dolpress-sp-figure--fst figcaption { position: absolute; top: 0; left: 0; }
+.dolpress-hx { white-space: pre; }

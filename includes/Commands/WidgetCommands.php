@@ -14,7 +14,60 @@ use Nought\DolPress\Rendering\RenderContext;
 use Nought\DolPress\Support\BinStore;
 use Nought\DolPress\Support\SettingsRepository;
 
+/**
+ * Helpers shared by the field widgets ($DA$, $CB$, $LS$).
+ */
+final class FieldForm {
+	/**
+	 * Id of the form that saves a document's fields. Fields carry a matching
+	 * form="" attribute so they need not be nested inside that form, which
+	 * lets other forms (such as $WC,MODE=form$) sit between them.
+	 */
+	public static function id( int $post_id ): string {
+		return 'dolpress-form-' . $post_id;
+	}
+
+	/**
+	 * form="" and disabled attributes for a field control (leading spaces).
+	 */
+	public static function control_attrs( RenderContext $context ): string {
+		if ( ! $context->can_edit() ) {
+			return ' disabled';
+		}
+
+		return $context->post_id > 0 ? ' form="' . esc_attr( self::id( $context->post_id ) ) . '"' : '';
+	}
+
+	/**
+	 * Visible label when there is one, otherwise a screen-reader label.
+	 */
+	public static function label( string $visible, string $fallback, string $class ): string {
+		if ( '' !== $visible ) {
+			return '<span class="' . $class . '__label">' . Html::text( $visible ) . '</span> ';
+		}
+
+		return '<span class="screen-reader-text">' . Html::text( $fallback ) . '</span>';
+	}
+
+	/**
+	 * Stored meta value; '' when unset or there is no post.
+	 */
+	public static function stored( RenderContext $context, string $key ): mixed {
+		if ( $context->post_id < 1 || ! function_exists( 'get_post_meta' ) ) {
+			return '';
+		}
+
+		return get_post_meta( $context->post_id, $key, true );
+	}
+}
+
 final class DataCommand extends AbstractCommand {
+	/** Native default field length (LEN=64). */
+	public const DEFAULT_LEN = 64;
+
+	/** Widest the input is drawn, in characters; LEN still caps the value. */
+	private const MAX_SIZE = 64;
+
 	public function __construct( private readonly SettingsRepository $settings ) {}
 
 	public function code(): string {
@@ -25,15 +78,20 @@ final class DataCommand extends AbstractCommand {
 		return array(
 			'code'      => 'DA',
 			'label'     => 'Data field',
-			'help'      => 'Form field bound to an allowlisted public meta key.',
+			'help'      => 'Form field bound to an allowlisted public meta key. A= is the native print/scan format: text before the first % conversion is the visible label (TEXT overrides it), text after it a suffix, and %d/%i/%u make a number field. LEN= caps the length (native default 64). Flags +P, +TRM, +DL, +DRT describe HolyC memory layout and +RD/+UD live refresh of a variable; they are accepted and have no web effect (the field always shows the stored value and edits as you type).',
 			'group'     => 'widget',
 			'cacheable' => false,
 			'public'    => true,
 			'preview'   => true,
-			'examples'  => array( '$DA,KEY="subtitle",A="%s"$' ),
+			'examples'  => array( '$DA,KEY="subtitle",A="Subtitle:%s"$', '$DA,KEY="year",A="Year:%d",LEN=4$' ),
 			'schema'    => array(
-				'flags'      => array( 'TRM', 'P', 'RD', 'UD', 'DL', 'DRT' ),
-				'positional' => array(),
+				'flags'      => array( 'TRM', 'P', 'RD', 'UD', 'DL', 'DRT', 'T', '-TRM', '-P', '-DL', '-DRT', '-T' ),
+				'positional' => array(
+					array(
+						'name' => 'TEXT',
+						'type' => 'string',
+					),
+				),
 				'named'      => array(
 					array(
 						'name'     => 'KEY',
@@ -50,10 +108,31 @@ final class DataCommand extends AbstractCommand {
 						'type'    => 'int',
 						'min'     => 1,
 						'max'     => 500,
-						'default' => 40,
+						'default' => self::DEFAULT_LEN,
 					),
 				),
 			),
+		);
+	}
+
+	/**
+	 * Splits a native format string into label, conversion and suffix.
+	 *
+	 * @return array{label: string, conversion: string, suffix: string}
+	 */
+	public static function parse_format( string $format ): array {
+		if ( ! preg_match( '/^(.*?)%[-+ 0#]*\d*(?:\.\d+)?(?:h[\d*]*)?([a-zA-Z])(.*)$/s', $format, $m ) ) {
+			return array(
+				'label'      => trim( $format ),
+				'conversion' => 's',
+				'suffix'     => '',
+			);
+		}
+
+		return array(
+			'label'      => trim( $m[1] ),
+			'conversion' => $m[2],
+			'suffix'     => trim( $m[3] ),
 		);
 	}
 
@@ -63,22 +142,29 @@ final class DataCommand extends AbstractCommand {
 			return '';
 		}
 
-		$value = '';
-		if ( $context->post_id > 0 && function_exists( 'get_post_meta' ) ) {
-			$raw   = get_post_meta( $context->post_id, $key, true );
-			$value = is_scalar( $raw ) ? (string) $raw : '';
-		}
-
+		$raw   = FieldForm::stored( $context, $key );
+		$value = is_scalar( $raw ) ? (string) $raw : '';
 		$context->note_dependency( 'meta', $key );
-		$len = (int) ( $arguments['LEN'] ?? 40 );
+
+		$len    = (int) ( $arguments['LEN'] ?? self::DEFAULT_LEN );
+		$format = self::parse_format( (string) ( $arguments['A'] ?? '%s' ) );
+		$text   = trim( (string) ( $arguments['TEXT'] ?? '' ) );
+		$label  = in_array( '-T', $flags, true ) ? '' : ( '' !== $text ? $text : $format['label'] );
+
+		// Integer conversions map to a number field, unless the stored value
+		// is not a number (a number field would show it blank and save it lost).
+		$number = in_array( $format['conversion'], array( 'd', 'i', 'u' ), true ) && ( '' === $value || is_numeric( $value ) );
+		$sizing = $number ? '' : sprintf( ' maxlength="%d" size="%d"', $len, min( $len, self::MAX_SIZE ) );
 
 		return sprintf(
-			'<label class="dolpress-da"><span class="screen-reader-text">%s</span><input type="text" name="%s" value="%s" maxlength="%d" class="dolpress-da__input"%s /></label>',
-			esc_attr( $key ),
+			'<label class="dolpress-da">%s<input type="%s" name="%s" value="%s"%s class="dolpress-da__input"%s />%s</label>',
+			FieldForm::label( $label, $key, 'dolpress-da' ),
+			$number ? 'number' : 'text',
 			esc_attr( $key ),
 			esc_attr( $value ),
-			$len,
-			$context->can_edit() ? '' : ' disabled'
+			$sizing,
+			FieldForm::control_attrs( $context ),
+			'' === $format['suffix'] ? '' : ' <span class="dolpress-da__suffix">' . Html::text( $format['suffix'] ) . '</span>'
 		);
 	}
 }
@@ -94,14 +180,14 @@ final class CheckBoxCommand extends AbstractCommand {
 		return array(
 			'code'      => 'CB',
 			'label'     => 'Checkbox',
-			'help'      => 'Boolean field bound to an allowlisted public meta key.',
+			'help'      => 'Boolean field bound to an allowlisted public meta key. +C starts it checked until a value is saved. -T hides the visible label (it stays for screen readers). +CA (it is a check box), +P and +DRT (HolyC memory layout) and +RD/+UD (live refresh) are native defaults accepted with no web effect.',
 			'group'     => 'widget',
 			'cacheable' => false,
 			'public'    => true,
 			'preview'   => true,
-			'examples'  => array( '$CB,"Agree",KEY="agree"$' ),
+			'examples'  => array( '$CB,"Agree",KEY="agree"$', '$CB+C,"Subscribe",KEY="subscribe"$' ),
 			'schema'    => array(
-				'flags'      => array( 'CA', 'P', 'T', 'DRT' ),
+				'flags'      => array( 'CA', 'P', 'T', 'DRT', 'C', 'RD', 'UD', '-CA', '-P', '-T', '-DRT', '-C' ),
 				'positional' => array(
 					array(
 						'name'    => 'TEXT',
@@ -126,20 +212,23 @@ final class CheckBoxCommand extends AbstractCommand {
 			return '';
 		}
 
-		$checked = false;
-		if ( $context->post_id > 0 && function_exists( 'get_post_meta' ) ) {
-			$raw     = get_post_meta( $context->post_id, $key, true );
-			$checked = in_array( (string) $raw, array( '1', 'true', 'yes', 'on' ), true );
-		}
+		$raw     = FieldForm::stored( $context, $key );
+		$checked = '' === $raw || null === $raw || false === $raw
+			? in_array( 'C', $flags, true )
+			: in_array( strtolower( (string) ( is_scalar( $raw ) ? $raw : '' ) ), array( '1', 'true', 'yes', 'on' ), true );
 
 		$context->note_dependency( 'meta', $key );
-		$label = Html::text( (string) ( $arguments['TEXT'] ?? $key ) );
+		$text  = (string) ( $arguments['TEXT'] ?? '' );
+		$label = '' === $text ? $key : $text;
+		$label = in_array( '-T', $flags, true )
+			? '<span class="screen-reader-text">' . Html::text( $label ) . '</span>'
+			: Html::text( $label );
 
 		return sprintf(
 			'<label class="dolpress-cb"><input type="checkbox" name="%s" value="1"%s%s /> %s</label>',
 			esc_attr( $key ),
 			$checked ? ' checked' : '',
-			$context->can_edit() ? '' : ' disabled',
+			FieldForm::control_attrs( $context ),
 			$label
 		);
 	}
@@ -156,15 +245,20 @@ final class ListCommand extends AbstractCommand {
 		return array(
 			'code'      => 'LS',
 			'label'     => 'List picker',
-			'help'      => 'Select from a comma-separated define list into allowlisted meta.',
+			'help'      => 'Select from a comma-separated define list into allowlisted meta. TEXT gives it a visible label; -T keeps the label for screen readers only. +LS (it is a list), +P and +DRT (HolyC memory layout) are native defaults accepted with no web effect.',
 			'group'     => 'widget',
 			'cacheable' => false,
 			'public'    => true,
 			'preview'   => true,
-			'examples'  => array( '$LS,KEY="size",D="S,M,L"$' ),
+			'examples'  => array( '$LS,"Size",KEY="size",D="S,M,L"$' ),
 			'schema'    => array(
-				'flags'      => array( 'LS', 'P', 'T', 'DRT' ),
-				'positional' => array(),
+				'flags'      => array( 'LS', 'P', 'T', 'DRT', '-LS', '-P', '-T', '-DRT' ),
+				'positional' => array(
+					array(
+						'name' => 'TEXT',
+						'type' => 'string',
+					),
+				),
 				'named'      => array(
 					array(
 						'name'     => 'KEY',
@@ -192,11 +286,8 @@ final class ListCommand extends AbstractCommand {
 			return '';
 		}
 
-		$current = '';
-		if ( $context->post_id > 0 && function_exists( 'get_post_meta' ) ) {
-			$raw     = get_post_meta( $context->post_id, $key, true );
-			$current = is_scalar( $raw ) ? (string) $raw : '';
-		}
+		$raw     = FieldForm::stored( $context, $key );
+		$current = is_scalar( $raw ) ? (string) $raw : '';
 
 		$context->note_dependency( 'meta', $key );
 		$opts = '';
@@ -205,7 +296,10 @@ final class ListCommand extends AbstractCommand {
 			$opts .= '<option value="' . esc_attr( $choice ) . '"' . $sel . '>' . Html::text( $choice ) . '</option>';
 		}
 
-		return '<label class="dolpress-ls"><span class="screen-reader-text">' . esc_html( $key ) . '</span><select name="' . esc_attr( $key ) . '"' . ( $context->can_edit() ? '' : ' disabled' ) . '>' . $opts . '</select></label>';
+		$text  = trim( (string) ( $arguments['TEXT'] ?? '' ) );
+		$label = FieldForm::label( in_array( '-T', $flags, true ) ? '' : $text, '' === $text ? $key : $text, 'dolpress-ls' );
+
+		return '<label class="dolpress-ls">' . $label . '<select name="' . esc_attr( $key ) . '"' . FieldForm::control_attrs( $context ) . '>' . $opts . '</select></label>';
 	}
 }
 
@@ -220,14 +314,14 @@ final class MenuValCommand extends AbstractCommand {
 		return array(
 			'code'      => 'MU',
 			'label'     => 'Menu value',
-			'help'      => 'Clickable menu item mapped to an allowlisted action.',
+			'help'      => 'Clickable menu item mapped to an allowlisted action. LE= is the value the item returns natively; it is sent to plugin macros as payload.value. Flags as $MA$: +X/+Q close the enclosing dialog, popover or tree, -UL drops the underline, +PU opens a url in a new window or confirms other actions. toggle-source and preview only work in the editor.',
 			'group'     => 'widget',
 			'cacheable' => true,
 			'public'    => true,
 			'preview'   => true,
-			'examples'  => array( '$MU,"Top",ACTION="top"$' ),
+			'examples'  => array( '$MU,"Top",ACTION="top"$', '$MU,"Large",ACTION="pick-size",LE="3"$' ),
 			'schema'    => array(
-				'flags'      => array( 'X', 'UL', 'T', 'PU', 'Q' ),
+				'flags'      => array( 'X', 'UL', 'T', 'PU', 'Q', '-X', '-UL', '-T' ),
 				'positional' => array(
 					array(
 						'name'     => 'TEXT',
@@ -258,25 +352,20 @@ final class MenuValCommand extends AbstractCommand {
 		);
 	}
 
+	public function validate( array $arguments, array $flags, RenderContext $context ): array {
+		$result = parent::validate( $arguments, $flags, $context );
+
+		return $this->actions->check_action( $result, (string) ( $result['arguments']['ACTION'] ?? 'top' ) );
+	}
+
 	public function render( array $arguments, array $flags, RenderContext $context ): string {
 		$action = ActionRegistry::sanitise_name( (string) ( $arguments['ACTION'] ?? 'top' ) );
-		// Plugin macros run through an editor-only endpoint, so visitors get text.
-		if ( '' === $action || ! $this->actions->is_allowed( $action ) || ( ! $this->actions->is_builtin( $action ) && ! $context->can_edit() ) ) {
+		if ( '' === $action || ! $this->actions->is_live( $action, $context ) ) {
 			return Html::text( (string) ( $arguments['TEXT'] ?? '' ) );
 		}
 
-		$attrs = array(
-			'type'                 => 'button',
-			'class'                => 'dolpress-mu',
-			'data-dolpress-action' => $action,
-		);
-		if ( 'url' === $action && ! empty( $arguments['URL'] ) ) {
-			$attrs['data-dolpress-url'] = (string) $arguments['URL'];
-		}
-		if ( 'jump' === $action && ! empty( $arguments['AN'] ) ) {
-			$attrs['data-dolpress-target'] = AnchorCommand::id_for( (string) $arguments['AN'] );
-		}
-		if ( ! empty( $arguments['LE'] ) ) {
+		$attrs = ActionRegistry::button_attrs( $action, 'dolpress-mu', $arguments, $flags );
+		if ( ! $this->actions->is_builtin( $action ) && isset( $arguments['LE'] ) && '' !== (string) $arguments['LE'] ) {
 			$attrs['data-dolpress-le'] = (string) $arguments['LE'];
 		}
 
@@ -285,6 +374,11 @@ final class MenuValCommand extends AbstractCommand {
 }
 
 final class HexCommand extends AbstractCommand {
+	/** Most bytes shown; the rest is summarised in a trailing line. */
+	public const MAX_BYTES = 1024;
+
+	private const ROW = 16;
+
 	public function __construct(
 		private readonly SettingsRepository $settings,
 		private readonly BinStore $bins
@@ -298,14 +392,14 @@ final class HexCommand extends AbstractCommand {
 		return array(
 			'code'      => 'HX',
 			'label'     => 'Hex viewer',
-			'help'      => 'Read-only hex view of an allowlisted meta blob or document bin.',
+			'help'      => sprintf( 'Read-only hex and ASCII view of an allowlisted meta blob or document bin, 16 bytes a row. Shows at most %d bytes. Offsets always start at zero (native +Z); -Z would show memory addresses, which a web page has none of, and +P (dereference) has no web meaning, so both are accepted and ignored.', self::MAX_BYTES ),
 			'group'     => 'widget',
 			'cacheable' => true,
 			'public'    => true,
 			'preview'   => true,
 			'examples'  => array( '$HX,BI=1$', '$HX,KEY="payload"$' ),
 			'schema'    => array(
-				'flags'      => array( 'P', 'Z' ),
+				'flags'      => array( 'P', 'Z', '-P', '-Z' ),
 				'positional' => array(),
 				'named'      => array(
 					array(
@@ -343,16 +437,25 @@ final class HexCommand extends AbstractCommand {
 			return '';
 		}
 
-		$bytes = substr( $data, 0, 256 );
-		$hex   = strtoupper( bin2hex( $bytes ) );
-		$out   = '';
-		for ( $i = 0, $n = strlen( $hex ); $i < $n; $i += 2 ) {
-			if ( 0 === $i % 32 ) {
-				$out .= ( 0 === $i ? '' : "\n" ) . sprintf( '%04X: ', $i / 2 );
-			}
-			$out .= substr( $hex, $i, 2 ) . ' ';
+		return '<pre class="dolpress-hx">' . Html::text( self::dump( $data ) ) . '</pre>';
+	}
+
+	/**
+	 * Classic offset / hex / ASCII dump, capped at MAX_BYTES.
+	 */
+	public static function dump( string $data ): string {
+		$total = strlen( $data );
+		$bytes = substr( $data, 0, self::MAX_BYTES );
+		$rows  = array();
+		foreach ( str_split( $bytes, self::ROW ) as $index => $chunk ) {
+			$hex    = str_pad( implode( ' ', str_split( strtoupper( bin2hex( $chunk ) ), 2 ) ), self::ROW * 3 - 1 );
+			$ascii  = preg_replace( '/[^\x20-\x7E]/', '.', $chunk ) ?? '';
+			$rows[] = sprintf( '%04X: %s  %s', $index * self::ROW, $hex, $ascii );
+		}
+		if ( $total > self::MAX_BYTES ) {
+			$rows[] = sprintf( '… %d more bytes not shown', $total - self::MAX_BYTES );
 		}
 
-		return '<pre class="dolpress-hx">' . Html::text( $out ) . '</pre>';
+		return implode( "\n", $rows );
 	}
 }

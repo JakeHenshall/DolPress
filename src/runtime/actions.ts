@@ -1,3 +1,5 @@
+import { parseSong, SONG_STACCATO } from "./song";
+
 declare global {
   interface Window {
     wp?: { apiFetch: (args: Record<string, unknown>) => Promise<unknown> };
@@ -56,23 +58,82 @@ async function postJson(url: string, data: Record<string, unknown>): Promise<unk
   return response.json();
 }
 
-export function bindDocumentActions(
-  root: HTMLElement,
-  opts: { toggleSource?: () => void; postId?: number; formUrl?: string; macroUrl?: string }
-): void {
+/** Screen-reader messages. Frontend.php localises them as dolpressFront.strings. */
+export type ActionStrings = {
+  saved: string;
+  saveFailed: string;
+  done: string;
+  actionFailed: string;
+  confirm: string;
+  playing: string;
+  noNotes: string;
+};
+
+const ENGLISH: ActionStrings = {
+  saved: "Saved.",
+  saveFailed: "Save failed.",
+  done: "Done.",
+  actionFailed: "Action failed.",
+  confirm: "Continue?",
+  playing: "Playing song.",
+  noNotes: "Song has no playable notes.",
+};
+
+export type ActionOptions = {
+  toggleSource?: () => void;
+  postId?: number;
+  formUrl?: string;
+  macroUrl?: string;
+  strings?: Partial<ActionStrings>;
+};
+
+/**
+ * Closes the web counterpart of a native menu the +X/+Q flags exit: an open
+ * dialog, a popover, or failing those the enclosing collapsible tree.
+ */
+function closeEnclosing(button: HTMLElement): void {
+  const dialog = button.closest("dialog");
+  if (dialog?.open) return dialog.close();
+  const pop = button.closest<HTMLElement>("[popover]");
+  if (pop) return pop.hidePopover?.();
+  const details = button.closest("details");
+  if (details?.open) {
+    details.open = false;
+    details.querySelector<HTMLElement>("summary")?.focus();
+  }
+}
+
+export function bindDocumentActions(root: HTMLElement, opts: ActionOptions): void {
+  const front = (window as unknown as { dolpressFront?: { strings?: Partial<ActionStrings> } }).dolpressFront;
+  const s: ActionStrings = { ...ENGLISH, ...front?.strings, ...opts.strings };
   const scrollBehavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+
+  // Plugin macros POST to the editor-only endpoint; the server re-checks the
+  // allowlist. MU LE= travels as payload.value.
+  const runMacro = (name: string, button: HTMLElement): void => {
+    if (!opts.macroUrl || !opts.postId) return;
+    const value = button.getAttribute("data-dolpress-le");
+    const data: Record<string, unknown> = { postId: opts.postId, name };
+    if (value !== null) data.payload = { value };
+    postJson(opts.macroUrl, data)
+      .then(() => announceFront(s.done))
+      .catch(() => announceFront(s.actionFailed));
+  };
+
   root.addEventListener("click", (event) => {
     const button = (event.target as HTMLElement).closest<HTMLElement>("[data-dolpress-action], [data-dolpress-song]");
     if (!button) return;
     const song = button.getAttribute("data-dolpress-song");
     if (song) {
-      playSong(song, button);
-      return;
-    }
-    if (button.hasAttribute("data-dolpress-confirm") && !window.confirm(button.textContent?.trim() || "Continue?")) {
+      playSong(song, button, s);
       return;
     }
     const action = button.getAttribute("data-dolpress-action");
+    const popup = button.hasAttribute("data-dolpress-confirm");
+    // +PU on a url opens it in a new window; elsewhere it asks first.
+    if (popup && action !== "url" && !window.confirm(button.textContent?.trim() || s.confirm)) {
+      return;
+    }
     if (action === "top") window.scrollTo({ top: 0, behavior: scrollBehavior });
     if (action === "print") window.print();
     if (action === "toggle-source") opts.toggleSource?.();
@@ -91,79 +152,94 @@ export function bindDocumentActions(
     }
     if (action === "url") {
       const href = button.getAttribute("data-dolpress-url");
-      if (href && /^(https?:|mailto:)/i.test(href)) window.location.href = href;
+      if (href && /^(https?:|mailto:)/i.test(href)) {
+        if (popup) window.open(href, "_blank", "noopener");
+        else window.location.href = href;
+      }
     }
     if (action === "toggle-tree") {
       const details = button.closest("details");
       if (details) details.open = !details.open;
     }
     if (action === "submit-form") {
-      const formEl = button.closest("form");
+      const formEl = (button as HTMLButtonElement).form || button.closest("form");
       if (formEl instanceof HTMLFormElement) {
         event.preventDefault();
-        void submitForm(formEl, opts.postId, opts.formUrl);
+        void submitForm(formEl, opts.postId, opts.formUrl, s);
       }
     }
     // A plugin macro, either as the action itself ($MA,...,ACTION="name"$) or
-    // as a left-click hook (LC=). The server checks the allowlist again.
+    // as a left-click hook (LC=).
     const named = (action && !BUILTIN_ACTIONS.has(action) ? action : null) || button.getAttribute("data-dolpress-lc");
-    if (named && opts.macroUrl && opts.postId) {
-      postJson(opts.macroUrl, { postId: opts.postId, name: named })
-        .then(() => announceFront("Done."))
-        .catch(() => announceFront("Action failed."));
-    }
+    if (named) runMacro(named, button);
+    if (button.hasAttribute("data-dolpress-close")) closeEnclosing(button);
+  });
+
+  // RC= right-click hook. The browser menu is only suppressed when one exists.
+  root.addEventListener("contextmenu", (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>("[data-dolpress-rc]");
+    const name = button?.getAttribute("data-dolpress-rc");
+    if (!button || !name || !opts.macroUrl || !opts.postId) return;
+    event.preventDefault();
+    runMacro(name, button);
   });
 
   root.addEventListener("submit", (event) => {
     const formEl = event.target;
     if (!(formEl instanceof HTMLFormElement) || !formEl.classList.contains("dolpress-form")) return;
     event.preventDefault();
-    void submitForm(formEl, opts.postId, opts.formUrl);
+    void submitForm(formEl, opts.postId, opts.formUrl, s);
   });
 }
 
-async function submitForm(formEl: HTMLFormElement, postId?: number, formUrl?: string) {
+async function submitForm(formEl: HTMLFormElement, postId: number | undefined, formUrl: string | undefined, s: ActionStrings) {
   if (!postId || !formUrl) return;
   const values: Record<string, string> = {};
-  new FormData(formEl).forEach((value, key) => {
-    if (typeof value === "string") values[key] = value;
-  });
-  formEl.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((el) => {
-    values[el.name] = el.checked ? "1" : "0";
-  });
+  // form.elements includes fields tied to the form with form="id" from outside
+  // it, so the fields need not be nested inside the form element.
+  const fields = new Set<Element>(Array.from(formEl.elements));
+  formEl.closest(".dolpress-document")?.querySelectorAll(`[form="dolpress-form-${postId}"]`).forEach((el) => fields.add(el));
+  for (const el of fields) {
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement)) continue;
+    if (!el.name || el.disabled) continue;
+    if (el instanceof HTMLInputElement && el.type === "checkbox") values[el.name] = el.checked ? "1" : "0";
+    else if (el instanceof HTMLInputElement && el.type === "radio") {
+      if (el.checked) values[el.name] = el.value;
+    } else if (!(el instanceof HTMLInputElement && /^(submit|button|reset|file)$/.test(el.type))) values[el.name] = el.value;
+  }
   try {
     await postJson(formUrl, { postId, values });
-    announceFront("Saved.");
+    announceFront(s.saved);
   } catch {
-    announceFront("Save failed.");
+    announceFront(s.saveFailed);
   }
 }
 
-function flashButton(button: HTMLElement): void {
+function flashButton(button: HTMLElement, seconds: number): void {
   button.classList.add("dolpress-playing");
-  window.setTimeout(() => button.classList.remove("dolpress-playing"), 900);
+  window.setTimeout(() => button.classList.remove("dolpress-playing"), Math.max(900, seconds * 1000));
 }
 
-function playSong(notes: string, button: HTMLElement): void {
+function playSong(notes: string, button: HTMLElement, s: ActionStrings): void {
   const ctx = audioContext();
   if (!ctx) return;
-  flashButton(button);
-  const map: Record<string, number> = { C: 261.63, D: 293.66, E: 329.63, F: 349.23, G: 392.0, A: 440.0, B: 493.88 };
+  const song = parseSong(notes);
   let t = ctx.currentTime;
   let played = 0;
-  for (const ch of notes.toUpperCase()) {
-    const freq = map[ch];
-    if (!freq) continue;
-    ++played;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.frequency.value = freq;
-    gain.gain.value = 0.08;
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.18);
-    t += 0.2;
+  for (const note of song) {
+    if (note.freq !== null) {
+      ++played;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = note.freq;
+      gain.gain.value = 0.08;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + note.seconds * (note.tie ? 1 : SONG_STACCATO));
+    }
+    t += note.seconds;
   }
-  announceFront(played > 0 ? "Playing song." : "Song has no playable notes.");
+  flashButton(button, t - ctx.currentTime);
+  announceFront(played > 0 ? s.playing : s.noNotes);
 }

@@ -29,14 +29,14 @@ final class SpriteCommand extends AbstractCommand {
 		return array(
 			'code'      => 'SP',
 			'label'     => 'Sprite',
-			'help'      => 'Embedded sprite from a document bin, rendered as SVG.',
+			'help'      => 'Embedded sprite from a document bin, rendered as SVG. The tag (TEXT, else the bin tag) is a caption; natively the sprite is drawn after its tag, so the caption comes first. +FST draws the sprite from the start of the tag, so the caption overlays its top-left corner. -T hides the caption; +DD (do not draw) hides the sprite.',
 			'group'     => 'media',
 			'cacheable' => true,
 			'public'    => true,
 			'preview'   => true,
 			'examples'  => array( '$SP,BI=1$' ),
 			'schema'    => array(
-				'flags'      => array( 'T', 'DD', 'FST' ),
+				'flags'      => array( 'T', 'DD', 'FST', '-T' ),
 				'positional' => array(
 					array(
 						'name' => 'TEXT',
@@ -83,9 +83,14 @@ final class SpriteCommand extends AbstractCommand {
 
 		$context->note_dependency( 'bin', (int) $bin['num'] );
 		$svg = $this->decoder->to_svg( (string) $bin['data'] );
-		$tag = Html::text( (string) ( $arguments['TEXT'] ?? $bin['tag'] ) );
+		$tag = in_array( '-T', $flags, true ) ? '' : Html::text( (string) ( $arguments['TEXT'] ?? $bin['tag'] ) );
+		if ( '' === $tag ) {
+			return $svg;
+		}
 
-		return '' === $tag ? $svg : '<figure class="dolpress-sp-figure">' . $svg . '<figcaption>' . $tag . '</figcaption></figure>';
+		return in_array( 'FST', $flags, true )
+			? '<figure class="dolpress-sp-figure dolpress-sp-figure--fst">' . $svg . '<figcaption>' . $tag . '</figcaption></figure>'
+			: '<figure class="dolpress-sp-figure"><figcaption>' . $tag . '</figcaption>' . $svg . '</figure>';
 	}
 
 	/**
@@ -119,6 +124,9 @@ final class SpriteCommand extends AbstractCommand {
 }
 
 final class SongCommand extends AbstractCommand {
+	/** Longest note string kept. */
+	public const MAX_LENGTH = 2000;
+
 	public function code(): string {
 		return 'SO';
 	}
@@ -127,14 +135,14 @@ final class SongCommand extends AbstractCommand {
 		return array(
 			'code'      => 'SO',
 			'label'     => 'Song',
-			'help'      => 'TempleOS note string played by allowlisted frontend audio.',
+			'help'      => 'TempleOS Play() note string played in the browser. Notes A-G with b (flat) or # (sharp); a digit sets the octave (middle C is 4); w h q e s set whole to sixteenth durations, t makes it a triplet (2/3) and . dotted (1.5x), all persistent; ( ties into the next note; M3/4 sets the meter; other letters are rests. Tempo is 2.5 quarter notes a second. With A= the quoted text is the button label (natively the tag); without it the quoted text is the notes. -T uses the generic label.',
 			'group'     => 'media',
 			'cacheable' => true,
 			'public'    => true,
 			'preview'   => true,
-			'examples'  => array( '$SO,A="6qG3A3B3"$' ),
+			'examples'  => array( '$SO,"Scale",A="4qCDEFGAB5C"$', '$SO,A="5eDC4BA5qD4G"$' ),
 			'schema'    => array(
-				'flags'      => array( 'T' ),
+				'flags'      => array( 'T', '-T' ),
 				'positional' => array(
 					array(
 						'name' => 'NOTES',
@@ -152,17 +160,30 @@ final class SongCommand extends AbstractCommand {
 	}
 
 	public function render( array $arguments, array $flags, RenderContext $context ): string {
-		$notes = (string) ( $arguments['A'] ?? $arguments['NOTES'] ?? '' );
-		$notes = preg_replace( '/[^A-Ga-g0-9#bqwethx\s]/', '', $notes ) ?? '';
+		$aux   = trim( (string) ( $arguments['A'] ?? '' ) );
+		$tag   = trim( (string) ( $arguments['NOTES'] ?? '' ) );
+		$notes = self::clean( '' !== $aux ? $aux : $tag );
 		if ( '' === $notes ) {
 			return '';
 		}
 
+		$label = '' !== $aux && '' !== $tag && ! in_array( '-T', $flags, true ) ? $tag : __( 'Play song', 'dolpress' );
+
 		return sprintf(
 			'<button type="button" class="dolpress-so" data-dolpress-song="%s">%s</button>',
 			esc_attr( $notes ),
-			esc_html__( 'Play song', 'dolpress' )
+			esc_html( $label )
 		);
+	}
+
+	/**
+	 * Keeps the characters Play() understands: note and rest letters, octave
+	 * digits, b and #, duration letters, ( ties, meter slashes and spaces.
+	 */
+	public static function clean( string $notes ): string {
+		$notes = preg_replace( '/[^A-Z0-9#b(\/.whqest ]/', '', $notes ) ?? '';
+
+		return substr( trim( $notes ), 0, self::MAX_LENGTH );
 	}
 }
 

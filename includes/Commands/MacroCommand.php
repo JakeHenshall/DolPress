@@ -23,14 +23,14 @@ final class MacroCommand extends AbstractCommand {
 		return array(
 			'code'      => 'MA',
 			'label'     => 'Macro',
-			'help'      => 'Clickable action. Only allowlisted WordPress actions run; HolyC is never executed.',
+			'help'      => 'Clickable action. Only allowlisted WordPress actions run; HolyC is never executed. toggle-source and preview only work in the editor and show as text elsewhere. Flags: +X/+Q close the enclosing dialog, popover or tree after the action (natively they leave the menu; -X is accepted and does nothing because a page is not a modal menu). -UL drops the default underline. +PU opens a url in a new window or asks before other actions. LC= and RC= name allowlisted plugin macros run on left click and right click (editors only). TC= names an allowlisted tag callback (ActionRegistry::register_tag) whose string becomes the label at render time. +LIS/+RIS send text to InStr, which runs HolyC, so they are accepted and ignored. +T is the default tag.',
 			'group'     => 'macro',
 			'cacheable' => true,
 			'public'    => true,
 			'preview'   => true,
 			'examples'  => array( '$MA,"Back to top",ACTION="top"$', '$MA,"Section",ACTION="jump",AN="intro"$' ),
 			'schema'    => array(
-				'flags'      => array( 'X', 'UL', 'T', 'PU', 'Q', 'LC', 'RC', 'TC', 'LIS', 'RIS' ),
+				'flags'      => array( 'X', 'UL', 'T', 'PU', 'Q', 'LC', 'RC', 'TC', 'LIS', 'RIS', '-X', '-UL', '-T' ),
 				'positional' => array(
 					array(
 						'name'     => 'TEXT',
@@ -79,50 +79,31 @@ final class MacroCommand extends AbstractCommand {
 
 	public function validate( array $arguments, array $flags, RenderContext $context ): array {
 		$result = parent::validate( $arguments, $flags, $context );
-		$action = ActionRegistry::sanitise_name( (string) ( $result['arguments']['ACTION'] ?? $result['arguments']['LM'] ?? 'top' ) );
-		if ( '' === $action || ! $this->actions->is_allowed( $action ) ) {
-			$result['ok']            = false;
-			$result['diagnostics'][] = array(
-				'severity' => 'error',
-				'code'     => 'E_BAD_ACTION',
-				'message'  => 'Macro action is not allowlisted.',
-			);
-		}
 
-		return $result;
+		return $this->actions->check_action( $result, (string) ( $result['arguments']['ACTION'] ?? $result['arguments']['LM'] ?? 'top' ) );
 	}
 
 	public function render( array $arguments, array $flags, RenderContext $context ): string {
 		$action = ActionRegistry::sanitise_name( (string) ( $arguments['ACTION'] ?? $arguments['LM'] ?? 'top' ) );
-		// Plugin macros run through an editor-only endpoint, so visitors get text.
-		if ( '' === $action || ! $this->actions->is_allowed( $action ) || ( ! $this->actions->is_builtin( $action ) && ! $context->can_edit() ) ) {
-			return $this->el( 'span', Html::text( (string) ( $arguments['TEXT'] ?? '' ) ), array( 'class' => 'dolpress-ma dolpress-ma--blocked' ) );
+		$text   = (string) ( $arguments['TEXT'] ?? '' );
+		$tag    = ActionRegistry::sanitise_name( (string) ( $arguments['TC'] ?? '' ) );
+		if ( '' !== $tag ) {
+			$text = $this->actions->tag( $tag, $context->post_id ) ?? $text;
 		}
 
-		$attrs = array(
-			'type'                 => 'button',
-			'class'                => 'dolpress-ma',
-			'data-dolpress-action' => $action,
-		);
-		if ( in_array( 'PU', $flags, true ) ) {
-			$attrs['data-dolpress-confirm'] = '1';
+		if ( '' === $action || ! $this->actions->is_live( $action, $context ) ) {
+			return $this->el( 'span', Html::text( $text ), array( 'class' => 'dolpress-ma dolpress-ma--blocked' ) );
 		}
-		if ( in_array( 'X', $flags, true ) || in_array( 'Q', $flags, true ) ) {
-			$attrs['data-dolpress-close'] = '1';
-		}
-		if ( 'url' === $action && ! empty( $arguments['URL'] ) ) {
-			$attrs['data-dolpress-url'] = (string) $arguments['URL'];
-		}
-		if ( 'jump' === $action && ! empty( $arguments['AN'] ) ) {
-			$attrs['data-dolpress-target'] = AnchorCommand::id_for( (string) $arguments['AN'] );
-		}
-		foreach ( array( 'LC', 'RC', 'TC' ) as $hook_flag ) {
-			$name = ActionRegistry::sanitise_name( (string) ( $arguments[ $hook_flag ] ?? '' ) );
+
+		$attrs = ActionRegistry::button_attrs( $action, 'dolpress-ma', $arguments, $flags );
+		// Click hooks post to the editor-only macro endpoint.
+		foreach ( array( 'LC', 'RC' ) as $hook ) {
+			$name = ActionRegistry::sanitise_name( (string) ( $arguments[ $hook ] ?? '' ) );
 			if ( '' !== $name && $context->can_edit() && $this->actions->is_allowed( $name ) && ! $this->actions->is_builtin( $name ) ) {
-				$attrs[ 'data-dolpress-' . strtolower( $hook_flag ) ] = $name;
+				$attrs[ 'data-dolpress-' . strtolower( $hook ) ] = $name;
 			}
 		}
 
-		return $this->el( 'button', Html::text( (string) ( $arguments['TEXT'] ?? 'Macro' ) ), $attrs );
+		return $this->el( 'button', Html::text( '' === $text ? 'Macro' : $text ), $attrs );
 	}
 }
