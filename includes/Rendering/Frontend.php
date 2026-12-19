@@ -62,7 +62,11 @@ final class Frontend {
 				return $this->fallback( $content, $post->ID );
 			}
 
-			$this->cache->put( $post->ID, $post->post_content, $context, $result->html, $result->dependencies );
+			// Commands whose output dependency tracking cannot cover (breadcrumbs,
+			// third-party commands) mark the result uncacheable.
+			if ( $result->cacheable ) {
+				$this->cache->put( $post->ID, $post->post_content, $context, $result->html, $result->dependencies );
+			}
 			$this->enqueue_late();
 
 			return $result->html;

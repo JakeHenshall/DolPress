@@ -22,10 +22,13 @@ Presentation: TX, CR, FG, BG, UL, IV, HL, LK, BT, TR, IM, HR.
 Layout: SR, TB, PB, PL, LM, RM, HD, FO, ID, FD, BD, WW, BK, SX, SY, CM, AN, MK, CU, PT, CL.
 Widgets: DA, CB, LS, MU, HX.
 Macros: MA.
-Media: SP, SO, HC (HC is kses-filtered and off by default).
+Media: SP, SO, IB, IS, HC (HC is kses-filtered and off by default).
+Editor-only: ER (error marker, shown in the editor preview only).
 WordPress: WS, WG, WT, WA, WN, WL, WP, WC, WX, WM, WB.
 
-Trees use native `$TR$` plus `$ID$` indent scope, or the DolPress `$/TR$` closer. Links accept `URL=` or DolDoc `A=` types (FI, FA, FF, FL, MN, AN). Address-eval `AD:` is rejected. Macros map to allowlisted actions only.
+Flags turn on with `+` and off with `-`, as in native DolDoc (for example `$MU-UL,...$`). Commands with no meaning on a web page (PL, CU, and HolyC-only flags) are accepted and ignored; the editor notes this once per document.
+
+Trees use native `$TR$` plus `$ID$` indent scope, or the DolPress `$/TR$` closer. Links accept `URL=` or DolDoc `A=` types (FI, FA, FF, FL, MN, AN); MN, AN and bare names link to `$AN$` or `$MK$` targets in the same document. Address-eval `AD:` is rejected. Macros map to allowlisted actions only.
 
 See the plugin `examples/welcome.dolpress` file for a copyable starter document.
 

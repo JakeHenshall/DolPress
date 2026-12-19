@@ -101,4 +101,15 @@ final class EditorOnlyControlsTest extends TestCase {
 		$this->assertStringContainsString( 'value="Hello"', $visitor );
 		$this->assertStringContainsString( '<form', $editor );
 	}
+
+	public function test_fields_join_the_save_form_by_id_without_nesting(): void {
+		$settings = new SettingsRepository();
+		$renderer = new Renderer( new Parser( $settings ), CommandRegistry::create_default( $settings ), $settings );
+		$html     = $renderer->render( '$DA,KEY="subtitle"$', $this->editor() )->html;
+
+		$this->assertStringContainsString( 'form="dolpress-form-5"', $html );
+		$this->assertStringContainsString( '<form id="dolpress-form-5"', $html );
+		// The field comes before the (button-only) form, not inside it.
+		$this->assertLessThan( strpos( $html, '<form id="dolpress-form-5"' ), strpos( $html, 'form="dolpress-form-5"' ) );
+	}
 }

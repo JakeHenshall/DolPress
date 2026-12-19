@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Nought\DolPress\Rendering;
 
+use Nought\DolPress\Commands\FieldForm;
 use Nought\DolPress\Contracts\CommandRegistryInterface;
 use Nought\DolPress\Contracts\ParserInterface;
 use Nought\DolPress\Contracts\RendererInterface;
@@ -63,11 +64,14 @@ final class Renderer implements RendererInterface {
 
 		// Only people who can save the fields get a form and a Save button;
 		// visitors see the stored values read-only.
+		// The fields join this form through their form="" attribute instead of
+		// being nested in it, so another form in the document ($WC,MODE=form$)
+		// never ends up inside it.
 		if ( $style->doc->has_form && $context->post_id > 0 && $context->can_edit() ) {
-			$html = sprintf(
-				'<form class="dolpress-form" method="post" data-dolpress-post="%d">%s<button type="submit" class="dolpress-form__submit" data-dolpress-action="submit-form">%s</button></form>',
+			$html .= sprintf(
+				'<form id="%s" class="dolpress-form" method="post" data-dolpress-post="%d"><button type="submit" class="dolpress-form__submit" data-dolpress-action="submit-form">%s</button></form>',
+				esc_attr( FieldForm::id( $context->post_id ) ),
 				$context->post_id,
-				$html,
 				esc_html__( 'Save fields', 'dolpress' )
 			);
 		}

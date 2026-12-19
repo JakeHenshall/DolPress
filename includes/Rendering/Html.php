@@ -76,7 +76,6 @@ final class Html {
 			'data-dolpress-le'      => true,
 			'data-dolpress-lc'      => true,
 			'data-dolpress-rc'      => true,
-			'data-dolpress-tc'      => true,
 			'data-dolpress-post'    => true,
 		);
 
@@ -198,11 +197,16 @@ final class Html {
 				'autocomplete' => true,
 				'placeholder'  => true,
 				'disabled'     => true,
+				'form'         => true,
+				'min'          => true,
+				'step'         => true,
+				'inputmode'    => true,
 			),
 			'select'     => $common + array(
 				'name'     => true,
 				'id'       => true,
 				'disabled' => true,
+				'form'     => true,
 			),
 			'option'     => $common + array(
 				'value'    => true,
@@ -215,6 +219,8 @@ final class Html {
 				'cols'      => true,
 				'maxlength' => true,
 				'required'  => true,
+				'form'      => true,
+				'disabled'  => true,
 			),
 			'label'      => $common + array( 'for' => true ),
 			'article'    => $common,
