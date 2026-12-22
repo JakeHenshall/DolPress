@@ -12,6 +12,8 @@ namespace Nought\DolPress\Parser;
 use Nought\DolPress\Support\SettingsRepository;
 
 final class Lexer {
+	private const IDENT = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_';
+
 	private string $source;
 	private int $length;
 	private int $index       = 0;
@@ -93,16 +95,7 @@ final class Lexer {
 		$start        = $this->index;
 		$start_line   = $this->line;
 		$start_column = $this->column;
-		$buffer       = '';
-
-		while ( $this->index < $this->length ) {
-			$char = $this->source[ $this->index ];
-			if ( '$' === $char ) {
-				break;
-			}
-			$buffer .= $char;
-			$this->advance();
-		}
+		$buffer       = $this->take( strcspn( $this->source, '$', $this->index ) );
 
 		return $this->emit( Token::TEXT, $buffer, $start, $this->index - $start, $start_line, $start_column );
 	}
@@ -382,8 +375,9 @@ final class Lexer {
 				continue;
 			}
 
-			$buffer .= $char;
-			$this->advance();
+			// Copy up to the next character that needs handling. A "$" already
+			// recorded above is ordinary text, so step over it first.
+			$buffer .= $this->take( 1 + strcspn( $this->source, '"\\$', $this->index + 1 ) );
 		}
 
 		if ( null !== $first_dollar ) {
@@ -447,39 +441,79 @@ final class Lexer {
 	}
 
 	private function read_ident(): string {
-		$buffer = '';
-		while ( $this->index < $this->length && preg_match( '/[A-Za-z0-9_]/', $this->source[ $this->index ] ) ) {
-			$buffer .= $this->source[ $this->index ];
-			$this->advance();
-		}
+		// Never spans a line break or a multi-byte character.
+		$count         = strspn( $this->source, self::IDENT, $this->index );
+		$ident         = substr( $this->source, $this->index, $count );
+		$this->index  += $count;
+		$this->column += $count;
 
-		return $buffer;
+		return $ident;
 	}
 
 	private function consume_until_dollar(): void {
-		while ( $this->index < $this->length && '$' !== $this->source[ $this->index ] ) {
-			$this->advance();
-		}
+		$this->take( strcspn( $this->source, '$', $this->index ) );
 		if ( $this->index < $this->length && '$' === $this->source[ $this->index ] ) {
 			$this->advance();
 		}
 	}
 
 	private function skip_until_comma_or_end(): void {
-		while ( $this->index < $this->length && ! in_array( $this->source[ $this->index ], array( ',', '$' ), true ) ) {
-			$this->advance();
-		}
+		$this->take( strcspn( $this->source, ',$', $this->index ) );
 	}
 
 	private function skip_spaces(): void {
-		while ( $this->index < $this->length && in_array( $this->source[ $this->index ], array( ' ', "\t" ), true ) ) {
-			$this->advance();
-		}
+		$count         = strspn( $this->source, " \t", $this->index );
+		$this->index  += $count;
+		$this->column += $count;
 	}
 
 	private function peek( int $ahead ): string {
 		$pos = $this->index + $ahead;
 		return $pos < $this->length ? $this->source[ $pos ] : '';
+	}
+
+	/**
+	 * Consumes $count bytes at once and returns them, moving the line and
+	 * column exactly as that many advance() calls would.
+	 */
+	private function take( int $count ): string {
+		if ( $count < 1 ) {
+			return '';
+		}
+
+		$span         = substr( $this->source, $this->index, $count );
+		$this->index += strlen( $span );
+
+		// End of the last line break in the span, or 0 when it has none.
+		$lines = substr_count( $span, "\n" );
+		$tail  = $lines > 0 ? (int) strrpos( $span, "\n" ) + 1 : 0;
+		if ( str_contains( $span, "\r" ) ) {
+			// A CR only ends a line when no LF follows, which may be the byte
+			// just after this span.
+			$lone = preg_match_all( '/\r(?!\n)/', $span, $matches, PREG_OFFSET_CAPTURE );
+			if ( $lone && str_ends_with( $span, "\r" ) && "\n" === $this->peek( 0 ) ) {
+				array_pop( $matches[0] );
+				--$lone;
+			}
+			if ( $lone ) {
+				$lines += $lone;
+				$tail   = max( $tail, $matches[0][ $lone - 1 ][1] + 1 );
+			}
+		}
+
+		if ( $lines > 0 ) {
+			$this->line  += $lines;
+			$this->column = 1;
+		}
+
+		// Columns count UTF-16 units; see advance().
+		$rest          = $tail > 0 ? substr( $span, $tail ) : $span;
+		$this->column += strlen( $rest );
+		if ( preg_match( '/[\x80-\xFF]/', $rest ) ) {
+			$this->column += (int) preg_match_all( '/[\xF0-\xFF]/', $rest ) - (int) preg_match_all( '/[\x80-\xBF]/', $rest );
+		}
+
+		return $span;
 	}
 
 	private function advance(): void {
