@@ -46,6 +46,17 @@ final class RenderContext {
 
 	private ?bool $can_edit = null;
 
+	private ?self $parent = null;
+
+	/** False when a visitor may see something else, also in a nested document. */
+	private bool $cacheable = true;
+
+	/** Comment forms in the outermost document so far. */
+	private int $form_count = 0;
+
+	/** @var array<string, string> Markup WordPress made, by its placeholder. */
+	private array $trusted = array();
+
 	/**
 	 * Whether the viewer may use editor-only controls (field saving, plugin
 	 * macros). Only anonymous renders are cached, and an anonymous viewer can
@@ -60,20 +71,66 @@ final class RenderContext {
 		return $this->can_edit;
 	}
 
+	/**
+	 * Holds the place of markup that WordPress made and prints as it is, such as
+	 * its comment form. Sanitizing is for what authors write: it would show the
+	 * spam traps in that form and stop its captcha.
+	 *
+	 * @return string Text that nobody can guess, so authors cannot write it.
+	 */
+	public function trust( string $html ): string {
+		$placeholder = 'dolpress' . bin2hex( random_bytes( 16 ) );
+
+		$this->root()->trusted[ $placeholder ] = $html;
+
+		return $placeholder;
+	}
+
+	/** Puts trusted markup in its place, once the rest was sanitized. */
+	public function fill( string $html ): string {
+		return strtr( $html, $this->trusted );
+	}
+
+	/** For what the next visitor may see differently. */
+	public function forbid_cache(): void {
+		$this->cacheable = false;
+		$this->parent?->forbid_cache();
+	}
+
+	public function is_cacheable(): bool {
+		return $this->cacheable;
+	}
+
+	/** Counts from 0 in one document, with the documents listed in it. */
+	public function next_form(): int {
+		return $this->root()->form_count++;
+	}
+
+	private function root(): self {
+		return $this->parent?->root() ?? $this;
+	}
+
 	public static function for_post( int $post_id, bool $is_preview = false, bool $is_editor = false ): self {
 		$user_id = function_exists( 'get_current_user_id' ) ? (int) get_current_user_id() : 0;
 
 		return new self( $post_id, $is_preview, $is_editor, $user_id );
 	}
 
+	/**
+	 * Either answer makes the output depend on that post: it can be published,
+	 * hidden or renamed later.
+	 */
 	public function can_view_post( int $id ): bool {
+		$this->note_dependency( 'post', $id );
 		$post = get_post( $id );
 		if ( ! $post instanceof \WP_Post ) {
 			return false;
 		}
 
 		$status = get_post_status( $post );
-		if ( post_password_required( $post ) ) {
+		// The render is cached for every visitor, so a password this one entered
+		// must not open other posts. A document's own page needs it already.
+		if ( '' !== (string) $post->post_password && ( $id !== $this->post_id || post_password_required( $post ) ) ) {
 			return $this->is_preview && current_user_can( 'edit_post', $id );
 		}
 
@@ -85,6 +142,7 @@ final class RenderContext {
 	}
 
 	public function can_view_attachment( int $id ): bool {
+		$this->note_dependency( 'attachment', $id );
 		$post = get_post( $id );
 		if ( ! $post instanceof \WP_Post || 'attachment' !== $post->post_type ) {
 			return false;
@@ -125,6 +183,7 @@ final class RenderContext {
 	public function note_dependency( string $type, int|string $id ): void {
 		$this->dependencies[ $type ] ??= array();
 		$this->dependencies[ $type ][] = $id;
+		$this->parent?->note_dependency( $type, $id );
 	}
 
 	public function child( int $post_id ): ?self {
@@ -133,6 +192,7 @@ final class RenderContext {
 		}
 
 		$child                         = new self( $post_id, $this->is_preview, $this->is_editor, $this->user_id, $this->seen_posts );
+		$child->parent                 = $this;
 		$child->seen_posts[ $post_id ] = true;
 		$child->depth                  = $this->depth + 1;
 		$child->query_count            = $this->query_count;

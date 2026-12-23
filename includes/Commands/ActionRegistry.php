@@ -31,6 +31,9 @@ final class ActionRegistry {
 	 */
 	public const EDITOR_ONLY = array( 'toggle-source', 'preview' );
 
+	/** Saves the document's fields, which only people who can edit it may do. */
+	private const SAVE = 'submit-form';
+
 	/**
 	 * @var array<string, callable>
 	 */
@@ -126,7 +129,7 @@ final class ActionRegistry {
 		if ( ! $this->is_allowed( $name ) ) {
 			return false;
 		}
-		if ( ! $this->is_builtin( $name ) ) {
+		if ( ! $this->is_builtin( $name ) || self::SAVE === strtolower( $name ) ) {
 			return $context->can_edit();
 		}
 

@@ -83,10 +83,14 @@ final class Renderer implements RendererInterface {
 		$html = $context->post_id > 0
 			? sprintf( '<div class="dolpress-document" data-dolpress-post="%d">%s</div>', $context->post_id, $html )
 			: '<div class="dolpress-document">' . $html . '</div>';
-		$html = Html::kses( $html );
+		$html = $context->fill( Html::kses( $html ) );
 		$html = (string) apply_filters( 'dolpress/rendered_html', $html, $context );
 
-		return new RenderResult( $html, $diagnostics, $context->dependencies, $style->doc->cacheable );
+		if ( ! $style->doc->cacheable ) {
+			$context->forbid_cache();
+		}
+
+		return new RenderResult( $html, $diagnostics, $context->dependencies, $context->is_cacheable() );
 	}
 
 	/**
@@ -248,10 +252,6 @@ final class Renderer implements RendererInterface {
 			$this->note_once( $node, $code, self::NOOP_NOTES[ $code ], $context, $style, $diagnostics );
 		}
 
-		if ( in_array( $code, array( 'DA', 'CB', 'LS' ), true ) ) {
-			$style->doc->has_form = true;
-		}
-
 		if ( array() !== $node->children ) {
 			$arguments['_children'] = $this->nodes( $node->children, $context, $diagnostics, $style->for_child() );
 			$arguments['_indented'] = $this->starts_with_indent( $node->children );
@@ -267,6 +267,10 @@ final class Renderer implements RendererInterface {
 		} catch ( \Throwable $exception ) {
 			$diagnostics[] = $this->diagnostic( $node, 'error', 'E_RENDER', 'Command failed to render.' );
 			return $this->unknown( $node, $context );
+		}
+
+		if ( '' !== $html && in_array( $code, array( 'DA', 'CB', 'LS' ), true ) ) {
+			$style->doc->has_form = true;
 		}
 
 		if ( 'HD' === $code || 'FO' === $code ) {
@@ -405,7 +409,8 @@ final class Renderer implements RendererInterface {
 		}
 
 		if ( 'TX' === $code ) {
-			return array() !== array_intersect( $node->flags, self::ALIGN_FLAGS );
+			return array() !== array_intersect( $node->flags, self::ALIGN_FLAGS )
+				|| is_numeric( $node->named_arguments()['H'] ?? null );
 		}
 
 		return false;

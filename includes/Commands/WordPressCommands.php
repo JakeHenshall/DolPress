@@ -203,12 +203,22 @@ final class CurrentPostCommand extends AbstractCommand {
 			),
 			'date'     => $this->el( 'time', Html::text( get_the_date( '', $post ) ), array( 'datetime' => get_post_time( 'c', true, $post ) ) ),
 			'modified' => $this->el( 'time', Html::text( get_the_modified_date( '', $post ) ), array( 'datetime' => get_post_modified_time( 'c', true, $post ) ) ),
-			'excerpt'  => $this->el( 'span', Html::text( wp_strip_all_tags( get_the_excerpt( $post ) ) ), array( 'class' => 'dolpress-wt' ) ),
+			'excerpt'  => $this->el( 'span', Html::text( self::excerpt( $post, $context ) ), array( 'class' => 'dolpress-wt' ) ),
 			'image'    => (string) get_the_post_thumbnail( $post, 'large', array( 'class' => 'dolpress-wt-image' ) ),
 			'id'       => $this->el( 'span', (string) $post->ID, array( 'class' => 'dolpress-wt' ) ),
 			'type'     => $this->el( 'span', Html::text( $post->post_type ), array( 'class' => 'dolpress-wt' ) ),
 			default    => '',
 		};
+	}
+
+	/**
+	 * Membership plugins decide per visitor what an excerpt may show, and a
+	 * cached page would show one visitor's answer to all.
+	 */
+	public static function excerpt( \WP_Post $post, RenderContext $context ): string {
+		$context->forbid_cache();
+
+		return wp_strip_all_tags( get_the_excerpt( $post ) );
 	}
 }
 
@@ -318,6 +328,7 @@ final class TaxonomyCommand extends AbstractCommand {
 			return '';
 		}
 
+		$context->note_dependency( 'term', 0 ); // Also when there are none yet.
 		$terms = get_the_terms( $context->post_id, $taxonomy );
 		if ( ! is_array( $terms ) || array() === $terms ) {
 			return '';
@@ -329,7 +340,6 @@ final class TaxonomyCommand extends AbstractCommand {
 		foreach ( $terms as $term ) {
 			$label = Html::text( $term->name );
 			$out[] = $link ? '<a href="' . esc_url( get_term_link( $term ) ) . '">' . $label . '</a>' : $label;
-			$context->note_dependency( 'term', $term->term_id );
 		}
 
 		return '<span class="dolpress-wx">' . implode( Html::text( $sep ), $out ) . '</span>';
@@ -397,6 +407,9 @@ final class MenuCommand extends AbstractCommand {
 
 		$html = (string) wp_nav_menu( $args );
 		$context->note_dependency( 'menu', (string) ( $arguments['LOCATION'] ?? $arguments['ID'] ?? '' ) );
+		// Items take their titles and links from posts and terms.
+		$context->note_dependency( 'post', 0 );
+		$context->note_dependency( 'term', 0 );
 
 		return $html;
 	}
@@ -449,7 +462,7 @@ final class BreadcrumbCommand extends AbstractCommand {
 		$items[] = '<span aria-current="page">' . Html::text( get_the_title( $post ) ) . '</span>';
 
 		$sep = Html::text( (string) ( $arguments['SEP'] ?? ' / ' ) );
-		return '<nav class="dolpress-wb" aria-label="' . esc_attr__( 'Breadcrumb', 'dolpress' ) . '">' . implode( $sep, $items ) . '</nav>';
+		return '<nav class="dolpress-wb" aria-label="' . esc_attr__( 'Breadcrumb', 'dolpress' ) . '">' . implode( '<span aria-hidden="true">' . $sep . '</span>', $items ) . '</nav>';
 	}
 }
 
@@ -602,6 +615,7 @@ final class LoopCommand extends AbstractCommand {
 			return '';
 		}
 		++$context->loop_count;
+		$context->note_dependency( 'post', 0 ); // Also when nothing matches yet.
 
 		$post_type = sanitize_key( (string) ( $arguments['POST_TYPE'] ?? 'post' ) );
 		$object    = get_post_type_object( $post_type );
@@ -623,6 +637,7 @@ final class LoopCommand extends AbstractCommand {
 
 		$type = (string) ( $arguments['TYPE'] ?? 'latest' );
 		if ( 'related' === $type ) {
+			$context->note_dependency( 'term', 0 );
 			$terms = get_the_terms( $context->post_id, 'category' );
 			if ( is_array( $terms ) && array() !== $terms ) {
 				$query['category__in'] = array_map( static fn( $term ) => (int) $term->term_id, $terms );
@@ -671,6 +686,10 @@ final class LoopCommand extends AbstractCommand {
 			}
 		}
 
+		if ( isset( $query['category_name'] ) || isset( $query['tag'] ) || isset( $query['tax_query'] ) ) {
+			$context->note_dependency( 'term', 0 );
+		}
+
 		$loop = new \WP_Query( $query );
 		if ( ! $loop->have_posts() ) {
 			wp_reset_postdata();
@@ -692,27 +711,29 @@ final class LoopCommand extends AbstractCommand {
 			if ( ! $post instanceof \WP_Post || ! $context->can_view_post( $post->ID ) ) {
 				continue;
 			}
-			$context->note_dependency( 'post', $post->ID );
-			$html .= '<' . $item . ' class="dolpress-wl__item">';
+			$parts = array(); // Joined with a space so title and date do not run together.
 			if ( in_array( 'image', $show, true ) ) {
-				$html .= get_the_post_thumbnail( $post, 'medium', array( 'class' => 'dolpress-wl__image' ) );
+				$context->note_dependency( 'attachment', 0 );
+				$parts[] = get_the_post_thumbnail( $post, 'medium', array( 'class' => 'dolpress-wl__image' ) );
 			}
 			if ( in_array( 'title', $show, true ) || in_array( 'url', $show, true ) ) {
-				$html .= '<a class="dolpress-wl__title" href="' . esc_url( get_permalink( $post ) ) . '">' . Html::text( get_the_title( $post ) ) . '</a>';
+				$parts[] = '<a class="dolpress-wl__title" href="' . esc_url( get_permalink( $post ) ) . '">' . Html::text( get_the_title( $post ) ) . '</a>';
 			}
 			if ( in_array( 'date', $show, true ) ) {
-				$html .= '<time datetime="' . esc_attr( get_post_time( 'c', true, $post ) ) . '">' . Html::text( get_the_date( '', $post ) ) . '</time>';
+				$parts[] = '<time datetime="' . esc_attr( get_post_time( 'c', true, $post ) ) . '">' . Html::text( get_the_date( '', $post ) ) . '</time>';
 			}
 			if ( in_array( 'excerpt', $show, true ) ) {
-				$html .= '<p class="dolpress-wl__excerpt">' . Html::text( wp_strip_all_tags( get_the_excerpt( $post ) ) ) . '</p>';
+				$excerpt = CurrentPostCommand::excerpt( $post, $context );
+				$parts[] = '' === $excerpt ? '' : '<p class="dolpress-wl__excerpt">' . Html::text( $excerpt ) . '</p>';
 			}
 			if ( in_array( 'author', $show, true ) ) {
-				$html .= '<span class="dolpress-wl__author">' . Html::text( get_the_author_meta( 'display_name', (int) $post->post_author ) ) . '</span>';
+				$context->note_dependency( 'user', (int) $post->post_author );
+				$parts[] = '<span class="dolpress-wl__author">' . Html::text( get_the_author_meta( 'display_name', (int) $post->post_author ) ) . '</span>';
 			}
 			if ( in_array( 'terms', $show, true ) ) {
-				$html .= $this->terms_html( $post, $context );
+				$parts[] = $this->terms_html( $post, $context );
 			}
-			$html .= '</' . $item . '>';
+			$html .= '<' . $item . ' class="dolpress-wl__item">' . implode( ' ', array_filter( $parts ) ) . '</' . $item . '>';
 		}
 
 		$html .= '</' . $tag . '>';
@@ -722,6 +743,7 @@ final class LoopCommand extends AbstractCommand {
 	}
 
 	private function terms_html( \WP_Post $post, RenderContext $context ): string {
+		$context->note_dependency( 'term', 0 );
 		$names = array();
 		foreach ( get_object_taxonomies( $post->post_type, 'objects' ) as $taxonomy ) {
 			if ( ! $taxonomy->public || 'post_format' === $taxonomy->name ) {
@@ -733,7 +755,6 @@ final class LoopCommand extends AbstractCommand {
 			}
 			foreach ( $terms as $term ) {
 				$names[] = Html::text( $term->name );
-				$context->note_dependency( 'term', $term->term_id );
 			}
 		}
 
@@ -786,9 +807,7 @@ final class CommentsCommand extends AbstractCommand {
 			if ( ! comments_open( $post ) ) {
 				return '';
 			}
-			ob_start();
-			comment_form( array(), $post->ID );
-			return '<div class="dolpress-wc-form">' . (string) ob_get_clean() . '</div>';
+			return $this->form( $post, $context );
 		}
 
 		$comments = get_comments(
@@ -814,6 +833,79 @@ final class CommentsCommand extends AbstractCommand {
 		$context->note_dependency( 'comment', $post->ID );
 
 		return $html;
+	}
+
+	/**
+	 * WordPress gives every comment form these ids, so with two on a page the
+	 * labels and reply links of one act on the other. A form that is alone
+	 * keeps them: themes and spam filters look for them.
+	 */
+	private const FORM_IDS = array( 'respond', 'reply-title', 'cancel-comment-reply-link', 'commentform', 'email-notes', 'comment', 'author', 'email', 'url', 'wp-comment-cookies-consent', 'submit', 'comment_post_ID', 'comment_parent', '_wp_unfiltered_html_comment_disabled' );
+
+	/** The post whose form keeps the ids of WordPress in a list of posts. */
+	private static ?int $first_post = null;
+
+	/** How often a form in a document fired "comment_form_before". */
+	private static int $own_forms = 0;
+
+	private function form( \WP_Post $post, RenderContext $context ): string {
+		if ( is_feed() ) {
+			return '';
+		}
+
+		$release   = array( self::class, 'release_ids' );
+		$fired     = did_action( 'comment_form_before' );
+		$has_other = $fired > self::$own_forms;
+		$level     = ob_get_level();
+		remove_action( 'comment_form_before', $release );
+		ob_start();
+		try {
+			comment_form( array(), $post->ID );
+			$form = (string) ob_get_contents();
+		} finally {
+			while ( ob_get_level() > $level && ob_end_clean() ) {
+				continue;
+			}
+			self::$own_forms += did_action( 'comment_form_before' ) - $fired;
+			add_action( 'comment_form_before', $release );
+		}
+
+		$number             = $context->next_form();
+		self::$first_post ??= $context->post_id;
+		$main               = is_singular() ? get_queried_object_id() : self::$first_post;
+		if ( $number > 0 || $has_other || $context->is_preview || $context->post_id !== $main ) {
+			$form = self::with_own_ids( $form, 'dolpress-' . $context->post_id . '-' . $number . '-' );
+		}
+
+		return '<div class="dolpress-wc-form">' . $context->trust( $form ) . '</div>';
+	}
+
+	private static function with_own_ids( string $form, string $prefix ): string {
+		$ids  = '/(\s(?:id|for|aria-describedby)=["\'])(?=(?:' . implode( '|', self::FORM_IDS ) . ')["\'])/';
+		$form = (string) preg_replace_callback(
+			'/<[^<>]+>/',
+			static fn( array $tag ): string => (string) preg_replace( $ids, '${1}' . $prefix, $tag[0] ),
+			$form
+		);
+
+		// WordPress prints a script that looks this field up.
+		return str_replace( "'_wp_unfiltered_html_comment_disabled'", "'" . $prefix . "_wp_unfiltered_html_comment_disabled'", $form );
+	}
+
+	/**
+	 * Runs just before a later form, usually that of the theme. The form of the
+	 * document is already on the page then, so only the browser can rename it.
+	 */
+	public static function release_ids(): void {
+		wp_print_inline_script_tag(
+			'for ( const id of ' . wp_json_encode( self::FORM_IDS ) . ' ) {
+	document.querySelectorAll( ".dolpress-wc-form" ).forEach( ( form, n ) => {
+		for ( const name of [ "id", "for", "aria-describedby" ] ) {
+			form.querySelectorAll( `[${ name }="${ id }"]` ).forEach( ( el ) => el.setAttribute( name, `dolpress-${ n }-${ id }` ) );
+		}
+	} );
+}'
+		);
 	}
 }
 
@@ -852,6 +944,10 @@ final class MetaCommand extends AbstractCommand {
 				),
 			),
 		);
+	}
+
+	public function validate( array $arguments, array $flags, RenderContext $context ): array {
+		return FieldForm::check_key( parent::validate( $arguments, $flags, $context ), $this->settings );
 	}
 
 	public function render( array $arguments, array $flags, RenderContext $context ): string {

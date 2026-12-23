@@ -176,7 +176,7 @@ export function parse(source: string, overrides: Partial<Limits> = {}, known?: s
 
     const code = readCode().toUpperCase();
     if (code.length !== 2) {
-      diagnostics.push(diag("error", "E_BAD_CODE", "Commands must start with a two-character alphabetic code.", cmdLine, cmdCol, cmdStart, 1, "Use a command such as $CR$ or $TX,\"text\"$."));
+      diagnostics.push(diag("error", "E_BAD_CODE", "A command starts with two letters. To show a dollar sign, type $$.", cmdLine, cmdCol, cmdStart, 1, "Use a command such as $CR$ or $TX,\"text\"$."));
       consumeUntilDollar();
       append(malformedNode(cmdStart, cmdLine, cmdCol));
       tokens += 1;

@@ -5,6 +5,12 @@
   color: inherit;
   background: transparent;
   padding: 0;
+  overflow-wrap: break-word;
+}
+
+.dolpress-document img {
+  max-width: 100%;
+  height: auto;
 }
 
 .dolpress-document > p {
@@ -56,14 +62,20 @@
 .dolpress-wl--grid {
   display: grid;
   gap: 1rem;
-  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));
+}
+
+.dolpress-wl--grid :is(.dolpress-wl__title, .dolpress-wl__image) {
+  display: block;
 }
 
 .dolpress-fallback {
   white-space: pre-wrap;
 }
 
-.dolpress-bt {
+.dolpress-bt,
+.dolpress-so,
+.dolpress-form__submit {
   display: inline-block;
   margin: 0 0.25em 0.25em 0;
   padding: 0.4em 0.8em;
@@ -76,33 +88,33 @@
 
 .dolpress-document :is(button, input, select, textarea) {
   font: inherit;
+  box-sizing: border-box;
+  max-width: 100%;
 }
 
 .dolpress-diagnostic {
   outline: 1px dashed currentColor;
 }
 
-.dolpress-colour-black { color: #000; }
-.dolpress-colour-blue { color: #00f; }
-.dolpress-colour-green { color: #080; }
-.dolpress-colour-cyan { color: #088; }
-.dolpress-colour-red { color: #c00; }
-.dolpress-colour-purple { color: #a0a; }
-.dolpress-colour-brown { color: #a50; }
-.dolpress-colour-ltgray { color: #aaa; }
-.dolpress-colour-dkgray { color: #555; }
-.dolpress-colour-ltblue { color: #55f; }
-.dolpress-colour-ltgreen { color: #5f5; }
-.dolpress-colour-ltcyan { color: #5ff; }
-.dolpress-colour-ltred { color: #f55; }
-.dolpress-colour-ltpurple { color: #f5f; }
-.dolpress-colour-yellow { color: #806b00; }
-.dolpress-colour-white { color: #fff; }
-
+/*
+ * Every colour has two shades, each at least 4.5:1: one for light backgrounds
+ * and one for dark ones. color-scheme picks the shade, so documents follow a
+ * dark theme that declares it. The first value is for browsers without
+ * light-dark(). Backgrounds come first: a run can carry both classes, and its
+ * own text colour must win over the background's default.
+ */
+.dolpress-bg { color-scheme: dark; color: #fff; }
+.dolpress-bg-ltgray,
+.dolpress-bg-ltgreen,
+.dolpress-bg-ltcyan,
+.dolpress-bg-ltred,
+.dolpress-bg-ltpurple,
+.dolpress-bg-yellow,
+.dolpress-bg-white { color-scheme: light; color: #000; }
 .dolpress-bg-black { background: #000; }
 .dolpress-bg-blue { background: #00a; }
 .dolpress-bg-green { background: #080; }
-.dolpress-bg-cyan { background: #088; }
+.dolpress-bg-cyan { background: #007a7a; }
 .dolpress-bg-red { background: #a00; }
 .dolpress-bg-purple { background: #a0a; }
 .dolpress-bg-brown { background: #a50; }
@@ -116,27 +128,46 @@
 .dolpress-bg-yellow { background: #ff5; }
 .dolpress-bg-white { background: #fff; }
 
+.dolpress-colour-black { color: #000; color: light-dark(#000, #999); }
+.dolpress-colour-blue { color: #00f; color: light-dark(#00f, #8e8eff); }
+.dolpress-colour-green { color: #008000; color: light-dark(#008000, #00b200); }
+.dolpress-colour-cyan { color: #007b7b; color: light-dark(#007b7b, #0aa); }
+.dolpress-colour-red { color: #c00; color: light-dark(#c00, #ff6565); }
+.dolpress-colour-purple { color: #a0a; color: light-dark(#a0a, #ff3aff); }
+.dolpress-colour-brown { color: #a50; color: light-dark(#a50, #ef7700); }
+.dolpress-colour-ltgray { color: #6e6e6e; color: light-dark(#6e6e6e, #aaa); }
+.dolpress-colour-dkgray { color: #555; color: light-dark(#555, #999); }
+.dolpress-colour-ltblue { color: #55f; color: light-dark(#55f, #8d8dff); }
+.dolpress-colour-ltgreen { color: #008000; color: light-dark(#008000, #5f5); }
+.dolpress-colour-ltcyan { color: #007b7b; color: light-dark(#007b7b, #5ff); }
+.dolpress-colour-ltred { color: #df0000; color: light-dark(#df0000, #ff6767); }
+.dolpress-colour-ltpurple { color: #c300c3; color: light-dark(#c300c3, #f5f); }
+.dolpress-colour-yellow { color: #806b00; color: light-dark(#806b00, #ff5); }
+.dolpress-colour-white { color: #767676; color: light-dark(#767676, #fff); }
+
 .dolpress-nowrap { white-space: nowrap; }
+@media (max-width: 600px) {
+  .dolpress-nowrap { white-space: normal; }
+}
 .dolpress-tb { white-space: pre; }
 .dolpress-pb { break-after: page; }
 .dolpress-an { display: inline-block; width: 0; height: 0; overflow: hidden; }
 .dolpress-tr { margin: 0 0 1em; }
-.dolpress-tr__body { margin-left: 1em; }
+.dolpress-tr__body { margin-inline-start: 1em; }
 .dolpress-da,
 .dolpress-cb,
 .dolpress-ls { display: block; margin: 0 0 0.75em; }
-.dolpress-da__input,
-.dolpress-ls select { max-width: 100%; }
 .dolpress-form__submit { margin: 1em 0; }
 .dolpress-sp { display: inline-block; vertical-align: middle; max-width: 100%; height: auto; }
 .dolpress-hx { font-family: ui-monospace, monospace; font-size: 0.85em; overflow: auto; }
 .dolpress-so,
 .dolpress-ma,
 .dolpress-mu { margin: 0 0.25em 0.25em 0; }
-.dolpress-so.dolpress-playing { outline: 3px solid currentColor; outline-offset: 2px; }
+.dolpress-so[aria-pressed="true"] { text-decoration: underline; box-shadow: 0 0 0 3px currentColor; }
+/* What a button or form did, shown right after it. */
+.dolpress-status:not(:empty) { margin-inline: 0.5em; font-weight: 600; }
 /* Not every theme ships .screen-reader-text; field labels rely on it. */
-.dolpress-document .screen-reader-text,
-.screen-reader-text.dolpress-live {
+.dolpress-document .screen-reader-text {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -174,7 +205,7 @@
 .dolpress-mu { text-decoration: underline; }
 .dolpress-ma--plain,
 .dolpress-mu--plain { text-decoration: none; }
-.dolpress-da__suffix { margin-left: 0.25em; }
+.dolpress-da__suffix { margin-inline-start: 0.25em; }
 .dolpress-sp-figure--fst { position: relative; display: inline-block; }
 .dolpress-sp-figure--fst figcaption { position: absolute; top: 0; left: 0; }
 .dolpress-hx { white-space: pre; }
@@ -186,7 +217,7 @@
   box-sizing: border-box;
 }
 /* Inline command output inside a coloured run takes the run's colour. */
-.dolpress-fg :is(a, .dolpress-lk, .dolpress-bt, .dolpress-ma, .dolpress-mu) {
+:is(.dolpress-fg, .dolpress-bg) :is(a, .dolpress-lk, .dolpress-bt, .dolpress-ma, .dolpress-mu) {
   color: inherit;
 }
 /* LK is underlined by default (native +UL); $LK-UL$ drops it. */
@@ -206,7 +237,7 @@ a.dolpress-lk.dolpress-lk--no-ul { text-decoration: none; }
 .dolpress-tr__title--no-ul { text-decoration: none; }
 .dolpress-tr--static > .dolpress-tr__title { font-weight: 600; }
 /* An $ID$-scoped body already carries its indent. */
-.dolpress-tr__body--id { margin-left: 0; }
+.dolpress-tr__body--id { margin-inline-start: 0; }
 /* $MK$ markers are link targets; keep them clear of sticky headers. */
 .dolpress-mk,
 .dolpress-an { scroll-margin-top: 4em; }
@@ -223,6 +254,7 @@ a.dolpress-lk.dolpress-lk--no-ul { text-decoration: none; }
 /* $ER$ only renders in the editor and preview. */
 .dolpress-er {
   color: #c00;
+  color: light-dark(#c00, #ff6565);
   outline: 1px dashed currentColor;
   padding: 0 0.2em;
 }

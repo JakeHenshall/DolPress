@@ -45,6 +45,7 @@ function dolpress_uninstall_site(): bool {
 	delete_post_meta_by_key( '_dolpress_render_hash' );
 	delete_post_meta_by_key( '_dolpress_snapshot' );
 	delete_post_meta_by_key( '_dolpress_bins' );
+	delete_post_meta_by_key( '_dolpress_document' );
 
 	return true;
 }

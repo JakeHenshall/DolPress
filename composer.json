@@ -29,7 +29,7 @@
     "test": "phpunit",
     "phpcs": "phpcs",
     "phpcbf": "phpcbf",
-    "phpstan": "phpstan analyse --memory-limit=1G"
+    "phpstan": "phpstan analyse --memory-limit=2G"
   },
   "config": {
     "allow-plugins": {

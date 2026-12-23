@@ -1,24 +1,13 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { base, logIn, openEditor, postId, skipReason } from "./helpers";
 
-const base = process.env.PLAYWRIGHT_BASE_URL;
-const postId = process.env.DOLPRESS_POST_ID;
-const username = process.env.WP_ADMIN_USER || "admin";
-const password = process.env.WP_ADMIN_PASSWORD || "password";
+test.skip( ! base || ! postId, skipReason );
 
-test.skip( ! base || ! postId, "Set PLAYWRIGHT_BASE_URL and DOLPRESS_POST_ID to run WordPress end-to-end tests." );
-
-test.beforeEach( async ( { page } ) => {
-	await page.goto( `${base}/wp-login.php` );
-	await page.locator( "#user_login" ).fill( username );
-	await page.locator( "#user_pass" ).fill( password );
-	await Promise.all( [ page.waitForURL( /wp-admin/ ), page.locator( "#wp-submit" ).click() ] );
-} );
+test.beforeEach( ( { page } ) => logIn( page ) );
 
 test( "editor is keyboard operable and has no detectable accessibility violations", async ( { page } ) => {
-	await page.goto( `${base}/wp-admin/post.php?post=${postId}&action=edit` );
-	const editor = page.locator( ".dp-shell" );
-	await expect( editor ).toBeVisible();
+	await openEditor( page, postId );
 
 	const opener = page.locator( "[data-action=palette]" );
 	await opener.focus();
@@ -32,7 +21,7 @@ test( "editor is keyboard operable and has no detectable accessibility violation
 } );
 
 test( "autosave uses the revisions endpoint and never unpublishes the post", async ( { page } ) => {
-	await page.goto( `${base}/wp-admin/post.php?post=${postId}&action=edit` );
+	await openEditor( page, postId );
 	const autosave = page.waitForRequest(
 		( request ) => request.method() === "POST" && decodeURIComponent( request.url() ).includes( `/posts/${postId}/autosaves` ),
 		{ timeout: 10_000 }

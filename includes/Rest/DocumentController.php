@@ -105,17 +105,19 @@ final class DocumentController {
 		}
 
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified below.
-		if ( empty( $_POST[ self::FORM_FIELD ] ) || empty( $_POST[ self::FORM_NONCE ] ) ) {
+		if ( empty( $_POST[ self::FORM_FIELD ] ) || empty( $_POST[ self::FORM_NONCE ] )
+			|| ! is_string( $_POST[ self::FORM_FIELD ] ) || ! is_string( $_POST[ self::FORM_NONCE ] )
+		) {
 			return;
 		}
 
-		$nonce = sanitize_text_field( wp_unslash( (string) $_POST[ self::FORM_NONCE ] ) );
+		$nonce = sanitize_text_field( wp_unslash( $_POST[ self::FORM_NONCE ] ) );
 		if ( ! wp_verify_nonce( $nonce, self::form_nonce_action( $post_id ) ) || ! current_user_can( 'edit_post', $post_id ) ) {
 			return;
 		}
 
 		// JSON of {num, tag, base64 data}; decoded and size-checked by BinStore::from_transport().
-		$raw = json_decode( wp_unslash( (string) $_POST[ self::FORM_FIELD ] ), true ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$raw = json_decode( wp_unslash( $_POST[ self::FORM_FIELD ] ), true ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 		$this->bins->merge( $post_id, BinStore::from_transport( $raw, $this->max_bins() ) );
 	}
@@ -237,8 +239,13 @@ final class DocumentController {
 			if ( is_array( $value ) || is_object( $value ) ) {
 				continue;
 			}
-			$clean = sanitize_text_field( substr( (string) $value, 0, 4096 ) );
-			update_post_meta( $post_id, $key, $clean );
+			// Another plugin may restrict a key further with register_meta().
+			if ( ! current_user_can( 'edit_post_meta', $post_id, $key ) ) {
+				continue;
+			}
+			$clean = sanitize_text_field( mb_substr( (string) $value, 0, 4096 ) );
+			// update_post_meta() unslashes, which would eat backslashes.
+			update_post_meta( $post_id, $key, wp_slash( $clean ) );
 			$saved[] = $key;
 		}
 

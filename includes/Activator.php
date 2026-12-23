@@ -101,8 +101,10 @@ final class Activator {
 		} else {
 			$merged = $stored + SettingsSanitizer::defaults();
 			if ( $merged !== $stored ) {
-				update_option( SettingsRepository::OPTION_KEY, $merged, false );
+				update_option( SettingsRepository::OPTION_KEY, $merged, true );
 			}
+			// Earlier versions stored it unloaded, costing one query on every page.
+			wp_set_option_autoload( SettingsRepository::OPTION_KEY, true );
 		}
 
 		( new Cache( new SettingsRepository() ) )->flush_all();

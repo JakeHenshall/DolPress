@@ -16,6 +16,9 @@ use Nought\DolPress\Support\BinStore;
 use Nought\DolPress\Support\SettingsRepository;
 
 final class SpriteCommand extends AbstractCommand {
+	/** Largest attachment read as a sprite. */
+	private const MAX_FILE_BYTES = 262144;
+
 	public function __construct(
 		private readonly BinStore $bins,
 		private readonly Decoder $decoder
@@ -82,8 +85,13 @@ final class SpriteCommand extends AbstractCommand {
 		}
 
 		$context->note_dependency( 'bin', (int) $bin['num'] );
-		$svg = $this->decoder->to_svg( (string) $bin['data'] );
-		$tag = in_array( '-T', $flags, true ) ? '' : Html::text( (string) ( $arguments['TEXT'] ?? $bin['tag'] ) );
+		$name = trim( (string) ( $arguments['TEXT'] ?? $bin['tag'] ) );
+		$tag  = in_array( '-T', $flags, true ) ? '' : Html::text( $name );
+		$svg  = str_replace(
+			' role="img" aria-label="Sprite"',
+			' role="img" aria-label="' . esc_attr( '' === $name ? __( 'Sprite', 'dolpress' ) : $name ) . '"',
+			$this->decoder->to_svg( (string) $bin['data'] )
+		);
 		if ( '' === $tag ) {
 			return $svg;
 		}
@@ -104,12 +112,12 @@ final class SpriteCommand extends AbstractCommand {
 		}
 
 		$path = function_exists( 'get_attached_file' ) ? get_attached_file( $id ) : false;
-		if ( ! is_string( $path ) || ! is_readable( $path ) ) {
+		if ( ! is_string( $path ) || ! is_readable( $path ) || (int) filesize( $path ) > self::MAX_FILE_BYTES ) {
 			return null;
 		}
 
 		$data = file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local attachment path from get_attached_file(), not a remote URL.
-		if ( ! is_string( $data ) || strlen( $data ) > 262144 ) {
+		if ( ! is_string( $data ) || strlen( $data ) > self::MAX_FILE_BYTES ) {
 			return null;
 		}
 
@@ -170,7 +178,7 @@ final class SongCommand extends AbstractCommand {
 		$label = '' !== $aux && '' !== $tag && ! in_array( '-T', $flags, true ) ? $tag : __( 'Play song', 'dolpress' );
 
 		return sprintf(
-			'<button type="button" class="dolpress-so" data-dolpress-song="%s">%s</button>',
+			'<button type="button" class="dolpress-so" aria-pressed="false" data-dolpress-song="%s">%s</button>',
 			esc_attr( $notes ),
 			esc_html( $label )
 		);
@@ -229,6 +237,8 @@ final class HtmlCodeCommand extends AbstractCommand {
 
 		$html = (string) ( $arguments['HTML'] ?? '' );
 
-		return '<div class="dolpress-hc">' . Html::kses( $html ) . '</div>';
+		// The document allowlist also permits forms and inputs, for DolPress's own
+		// fields. Authors get what WordPress lets them put in a post.
+		return '<div class="dolpress-hc">' . wp_kses_post( $html ) . '</div>';
 	}
 }

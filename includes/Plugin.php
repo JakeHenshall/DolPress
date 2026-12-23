@@ -78,7 +78,7 @@ final class Plugin {
 			new PreviewController( $settings, $renderer, $parser ),
 			new CommandSchemaController( $commands ),
 			new DocumentController( $settings, $bins, $actions ),
-			new Excerpt( $settings, $parser )
+			new Excerpt( $settings, $parser, $frontend )
 		);
 
 		return self::$instance;

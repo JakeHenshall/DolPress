@@ -54,4 +54,8 @@ assert.strictEqual(tied[1].tie, false);
 assert.deepStrictEqual(parseSong(""), []);
 assert.deepStrictEqual(parseSong("4q"), []);
 
+// Stacked dots or triplets never make a note endless (or not a number).
+assert.ok(parseSong("q" + ".".repeat(5000) + "C")[0].seconds <= 16 / 2.5);
+assert.ok(parseSong("q" + "t".repeat(5000) + ".".repeat(5000) + "C")[0].seconds > 0);
+
 console.log("song parser ok");

@@ -42,7 +42,7 @@
   color: var(--dp-white);
 }
 
-.dp-toolbar button,
+.dp-shell button:not(.dp-diag, .dp-rendered *),
 .dp-modal button,
 .dp-cmd {
   background: var(--dp-ltgray);
@@ -52,14 +52,25 @@
   cursor: pointer;
 }
 
-.dp-toolbar button:focus,
-.dp-source:focus,
-.dp-search:focus,
-.dp-modal button:focus,
-.dp-cmd:focus,
-.dp-safe:focus {
+.dp-shell :is(button, a, p, textarea, .dp-rendered):focus-visible,
+.dp-modal :is(button, input, select):focus-visible {
   outline: 3px solid var(--dp-yellow);
   outline-offset: 2px;
+}
+
+/* These fill the frame, so an outer ring would be cut off. */
+.dp-shell :is(.dp-source, .dp-rendered, .dp-diag):focus-visible {
+  outline-offset: -3px;
+}
+
+/* Yellow does not show against grey and yellow buttons on their own. */
+.dp-shell .dp-rendered :focus-visible {
+  outline-color: currentColor;
+}
+
+.dp-status span + span {
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--dp-ltgray);
 }
 
 .dp-toolbar button.is-active {
@@ -67,7 +78,8 @@
 }
 
 .dp-safe {
-  margin-left: auto;
+  margin-inline-start: auto;
+  padding: 4px 0;
   color: var(--dp-ltcyan);
 }
 
@@ -82,22 +94,35 @@
   grid-template-columns: 1fr 1fr;
 }
 
-.dp-shell[data-mode="rendered"] .dp-source-wrap,
+.dp-shell[data-mode="rendered"] .dp-source,
 .dp-shell[data-mode="source"] .dp-rendered {
   display: none;
 }
 
 .dp-source {
   width: 100%;
+  height: 100%;
   min-height: 50vh;
   background: var(--dp-black);
   color: var(--dp-ltgreen);
   border: 0;
+  border-radius: 0;
   padding: 12px;
   resize: vertical;
 }
 
+/* On right-to-left sites, lines that start with a command still read left to right. */
+.dp-source,
+.dp-preview-src,
+.dp-modal code {
+  unicode-bidi: plaintext;
+}
+
+/* The preview shows what visitors get, on the editor's dark blue. */
 .dp-rendered {
+  min-width: 0;
+  max-height: 80vh;
+  color-scheme: dark;
   background: var(--dp-black);
   color: var(--dp-white);
   padding: 12px;
@@ -111,24 +136,20 @@
   padding: 12px;
 }
 
-.dp-rendered .dolpress-document br.dolpress-cr {
-  display: inline;
-}
-
-.dp-rendered .dolpress-tx {
-  display: inline;
-  margin: 0;
-}
-
-.dp-rendered .dolpress-tx--center,
-.dp-rendered .dolpress-tx--left,
-.dp-rendered .dolpress-tx--right {
-  display: block;
-  margin: 0;
-}
-
-.dp-rendered .dolpress-lk {
+.dp-rendered :is(a, .dolpress-lk):not(.dolpress-fg *, .dolpress-bg *) {
   color: var(--dp-ltcyan);
+}
+
+/* The id outranks WordPress's #poststuff heading rules. */
+#dolpress-editor-root .dp-rendered :is(h2, h3, h4, h5, h6) {
+  margin: 1em 0 0.5em;
+  padding: 0;
+  color: inherit;
+  font-size: 1.2em;
+}
+
+#dolpress-editor-root .dp-rendered h2 {
+  font-size: 1.5em;
 }
 
 .dp-rendered .dolpress-bt {
@@ -137,46 +158,44 @@
   border: 2px solid var(--dp-white);
 }
 
-.dp-rendered .dolpress-hl {
-  background: var(--dp-yellow);
+.dp-rendered :is(.dolpress-hl, .dolpress-iv) {
+  color-scheme: light;
+  background: #fff3a6;
+}
+
+.dp-rendered :is(.dolpress-hl, .dolpress-iv):not(.dolpress-fg) {
   color: var(--dp-black);
 }
 
-.dp-rendered .dolpress-iv {
-  background: var(--dp-yellow);
-  color: var(--dp-blue);
-}
-
-.dp-rendered .dolpress-fg.dolpress-colour-yellow {
-  color: var(--dp-yellow);
-}
-
-.dp-rendered .dolpress-fg.dolpress-colour-white {
-  color: var(--dp-white);
-}
-
-.dp-rendered .dolpress-fg.dolpress-colour-red {
-  color: var(--dp-ltred);
-}
-
-.dp-rendered .dolpress-fg.dolpress-colour-green {
-  color: var(--dp-ltgreen);
-}
-
-.dp-rendered .dolpress-fg.dolpress-colour-cyan {
-  color: var(--dp-ltcyan);
-}
-
-.dp-rendered .dolpress-fg.dolpress-colour-blue {
-  color: var(--dp-ltblue);
+.dp-rendered .dolpress-sp {
+  background: var(--dp-black);
 }
 
 .dp-diags {
   max-height: 8rem;
   overflow: auto;
   background: var(--dp-black);
-  color: var(--dp-ltred);
-  padding: 8px;
+}
+
+.dp-diag {
+  display: block;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--dp-yellow);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.dp-diag--error {
+  color: #ff6767;
+}
+
+.dp-diag:hover {
+  text-decoration: underline;
 }
 
 .dp-modal {
@@ -186,6 +205,7 @@
   display: grid;
   place-items: center;
   z-index: 100000;
+  color-scheme: dark;
 }
 
 .dp-modal[hidden] {
@@ -193,7 +213,10 @@
 }
 
 .dp-modal__panel {
-  width: min(640px, 92vw);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(800px, 92vw);
   max-height: 90vh;
   overflow: auto;
   background: var(--dp-blue);
@@ -202,53 +225,104 @@
   padding: 16px;
 }
 
-.dp-search,
-.dp-cmd-form input,
-.dp-cmd-form select {
+/* The id outranks WordPress's #poststuff h2. */
+.dp-modal #dp-palette-title {
+  margin: 0;
+  padding: 0;
+  color: inherit;
+}
+
+/* The list and the form scroll on their own, so Insert stays in view. */
+.dp-modal__body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  flex: 1 1 24rem;
+  min-height: 8rem;
+}
+
+.dp-cmd-list,
+.dp-cmd-form {
+  min-height: 0;
+  overflow: auto;
+}
+
+.dp-empty {
+  margin: 0;
+}
+
+.dp-empty:empty {
+  display: none;
+}
+
+.dp-cmd-form label {
+  display: block;
+}
+
+.dp-cmd-form fieldset label {
+  display: inline-block;
+  min-height: 24px;
+  margin-inline-end: 12px;
+}
+
+.dp-modal :is(input:not([type="checkbox"]), select) {
+  box-sizing: border-box;
   width: 100%;
+  max-width: none;
   margin: 8px 0;
-  background: var(--dp-black);
+  background-color: var(--dp-black);
   color: var(--dp-white);
   border: 2px solid var(--dp-ltgray);
   padding: 8px;
+  box-shadow: none;
+}
+
+/* WordPress draws a dark arrow and doubles the height; use the native one. */
+.dp-modal select {
+  appearance: auto;
+  background-image: none;
+  min-height: 0;
+  line-height: 1.5;
+}
+
+.dp-search::placeholder {
+  color: var(--dp-ltgray);
+  opacity: 1;
 }
 
 .dp-cmd {
-  display: block;
-  width: 100%;
-  text-align: left;
-  margin-bottom: 4px;
+  padding: 4px 8px;
+  border-color: transparent;
 }
 
-.dp-cmd span {
-  display: block;
-  font-size: 12px;
-}
-
-.dp-cmd.is-active {
+.dp-cmd[aria-selected="true"] {
   background: var(--dp-yellow);
+  border-color: var(--dp-black);
 }
 
-.dp-rendered .dolpress-document {
-  padding: 12px;
-  color: var(--dp-yellow);
-}
-
-.dp-rendered .dolpress-sp {
-  background: var(--dp-black);
+.dp-preview-src {
+  margin: 8px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 782px) {
   .dp-shell[data-mode="split"] .dp-workspace {
     grid-template-columns: 1fr;
   }
+
+  .dp-modal__body {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  * {
-    scroll-behavior: auto !important;
-    animation: none !important;
-    transition: none !important;
+@media (forced-colors: active) {
+  .dp-toolbar button.is-active,
+  .dp-cmd[aria-selected="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
   }
 }
 
@@ -267,23 +341,6 @@
 
 .dp-conflict p {
   margin: 0 0 8px;
-}
-
-.dp-conflict button,
-.dp-recover button {
-  background: var(--dp-ltgray);
-  color: var(--dp-black);
-  border: 2px solid var(--dp-white);
-  padding: 6px 10px;
-  cursor: pointer;
-}
-
-.dp-conflict button:focus,
-.dp-recover button:focus,
-.dp-conflict p:focus,
-.dp-recover textarea:focus {
-  outline: 3px solid var(--dp-yellow);
-  outline-offset: 2px;
 }
 
 .dp-recover label {

@@ -135,7 +135,7 @@ final class Lexer {
 		if ( 2 !== strlen( $code ) ) {
 			$this->diagnostics[] = $this->error_at(
 				'E_BAD_CODE',
-				'Commands must start with a two-character alphabetic code.',
+				'A command starts with two letters. To show a dollar sign, type $$.',
 				$start,
 				$start_line,
 				$start_column,

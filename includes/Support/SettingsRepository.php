@@ -52,7 +52,7 @@ final class SettingsRepository {
 
 		$existing = get_option( self::OPTION_KEY, null );
 		if ( ! is_array( $existing ) ) {
-			add_option( self::OPTION_KEY, SettingsSanitizer::defaults(), '', false );
+			add_option( self::OPTION_KEY, SettingsSanitizer::defaults(), '', true ); // Read on every page.
 		}
 	}
 

@@ -13,25 +13,61 @@ use Nought\DolPress\Support\SettingsRepository;
 
 final class Cache {
 	public const META_KEY          = '_dolpress_render_cache';
-	public const HASH_KEY          = '_dolpress_render_hash';
 	public const SNAP_KEY          = '_dolpress_snapshot';
 	private const VERSION_PREFIX   = 'dolpress_cache_version_';
 	private const DEPENDENCY_TYPES = array( 'attachment', 'bin', 'comment', 'menu', 'meta', 'option', 'post', 'term', 'user' );
 
-	/** @var array<string, true> */
+	/** Shape of a stored render. Change it to drop every older entry. */
+	public const SCHEMA = 'slashed-1';
+
+	/**
+	 * Site settings that change URLs, dates or identity in rendered output.
+	 * custom_logo lives in theme_mods_<stylesheet>.
+	 */
+	private const OPTIONS = array(
+		'blogname',
+		'blogdescription',
+		'site_icon',
+		'site_logo',
+		'home',
+		'siteurl',
+		'permalink_structure',
+		'category_base',
+		'tag_base',
+		'show_on_front',
+		'page_on_front',
+		'page_for_posts',
+		'date_format',
+		'time_format',
+		'timezone_string',
+		'gmt_offset',
+		'stylesheet',
+		'template',
+		'show_avatars',
+		'avatar_default',
+		'avatar_rating',
+	);
+
+	/**
+	 * Counters raised in this request; true when they must be raised again.
+	 *
+	 * @var array<string, bool>
+	 */
 	private array $bumped = array();
 
 	public function __construct( private readonly SettingsRepository $settings ) {}
 
 	public function register(): void {
 		add_action( 'save_post', array( $this, 'invalidate_post' ) );
-		add_action( 'deleted_post', array( $this, 'invalidate_post' ) );
+		add_action( 'transition_post_status', array( $this, 'on_post_status' ), 10, 2 );
+		add_action( 'deleted_post', array( $this, 'on_deleted_post' ), 10, 2 );
 		// Attachments never fire save_post; alt text and files change here.
 		add_action( 'edit_attachment', fn() => $this->bump( 'attachment' ) );
 		add_action( 'delete_attachment', fn() => $this->bump( 'attachment' ) );
 		add_action( 'edited_term', fn() => $this->bump( 'term' ) );
 		add_action( 'created_term', fn() => $this->bump( 'term' ) );
 		add_action( 'delete_term', fn() => $this->bump( 'term' ) );
+		add_action( 'set_object_terms', array( $this, 'on_object_terms' ), 10, 6 );
 		add_action( 'wp_update_nav_menu', fn() => $this->bump( 'menu' ) );
 		add_action( 'comment_post', fn() => $this->bump( 'comment' ) );
 		add_action( 'edit_comment', fn() => $this->bump( 'comment' ) );
@@ -39,18 +75,30 @@ final class Cache {
 		// Approving or unapproving from moderation does not fire edit_comment.
 		add_action( 'transition_comment_status', fn() => $this->bump( 'comment' ) );
 		add_action( 'profile_update', fn() => $this->bump( 'user' ) );
+		add_action( 'deleted_user', fn() => $this->bump( 'user' ) );
 		add_action( 'added_post_meta', array( $this, 'on_post_meta' ), 10, 4 );
 		add_action( 'updated_post_meta', array( $this, 'on_post_meta' ), 10, 4 );
 		add_action( 'deleted_post_meta', array( $this, 'on_post_meta' ), 10, 4 );
+		add_action( 'added_option', array( $this, 'on_option' ) );
 		add_action( 'updated_option', array( $this, 'on_option' ) );
+		add_action( 'shutdown', array( $this, 'flush_repeats' ) );
 	}
 
 	public function enabled(): bool {
 		return (bool) $this->settings->get( 'cache_enabled', true );
 	}
 
+	/**
+	 * Plugins set this for a page that is not for everyone, for example when a
+	 * paying reader without a WordPress account is recognised by a cookie.
+	 */
+	private static function is_forbidden(): bool {
+		return defined( 'DONOTCACHEPAGE' ) && (bool) constant( 'DONOTCACHEPAGE' );
+	}
+
 	public function get( int $post_id, string $source, RenderContext $context ): ?string {
-		if ( ! $this->enabled() || $context->is_preview ) {
+		// Membership plugins may show someone who is signed in more, or less.
+		if ( ! $this->enabled() || self::is_forbidden() || $context->is_preview || $context->user_id > 0 ) {
 			return null;
 		}
 
@@ -59,8 +107,8 @@ final class Cache {
 			return null;
 		}
 
-		if ( ! isset( $stored['v'] ) || 'meta-keys' !== $stored['v'] ) {
-			return null; // Cache entry predates per-key invalidation.
+		if ( ! isset( $stored['v'] ) || self::SCHEMA !== $stored['v'] ) {
+			return null; // Stored by an older version of the plugin.
 		}
 
 		$hash = $this->hash( $source, $context, $stored['dependencies'] );
@@ -75,42 +123,62 @@ final class Cache {
 	 * @param array<string, mixed> $dependencies
 	 */
 	public function put( int $post_id, string $source, RenderContext $context, string $html, array $dependencies = array() ): void {
-		if ( ! $this->enabled() || $context->is_preview || ( $context->user_id > 0 && ! $context->is_editor ) ) {
-			return;
-		}
-
-		if ( $context->user_id > 0 ) {
+		if ( ! $this->enabled() || self::is_forbidden() || $context->is_preview || $context->user_id > 0 ) {
 			return;
 		}
 
 		$types = $this->dependency_types( $dependencies );
 		$hash  = $this->hash( $source, $context, $types );
+		// update_post_meta() unslashes, which would eat backslashes.
 		update_post_meta(
 			$post_id,
 			self::META_KEY,
-			array(
-				'v'            => 'meta-keys',
-				'hash'         => $hash,
-				'html'         => $html,
-				'dependencies' => $types,
+			wp_slash(
+				array(
+					'v'            => self::SCHEMA,
+					'hash'         => $hash,
+					'html'         => $html,
+					'dependencies' => $types,
+				)
 			)
 		);
-		update_post_meta( $post_id, self::HASH_KEY, $hash );
 		if ( 'snapshot' === $this->settings->get( 'fallback_behaviour', 'escaped' ) ) {
-			update_post_meta( $post_id, self::SNAP_KEY, $html );
+			update_post_meta( $post_id, self::SNAP_KEY, wp_slash( $html ) );
 		}
 	}
 
+	/**
+	 * Drops one post's own render. Pages that show other posts depend on the
+	 * "post" counter, which on_post_status() raises when visitors can tell.
+	 */
 	public function invalidate_post( int $post_id ): void {
 		if ( ( function_exists( 'wp_is_post_revision' ) && wp_is_post_revision( $post_id ) ) || ( function_exists( 'wp_is_post_autosave' ) && wp_is_post_autosave( $post_id ) ) ) {
 			return;
 		}
 
 		delete_post_meta( $post_id, self::META_KEY );
-		delete_post_meta( $post_id, self::HASH_KEY );
-		$this->bump( 'post' );
-		if ( 'attachment' === get_post_type( $post_id ) ) {
+	}
+
+	/**
+	 * WordPress also fires this when a published post is updated without a
+	 * status change. Drafts are invisible, so saving one flushes nothing.
+	 */
+	public function on_post_status( string $new_status, string $old_status ): void {
+		if ( 'publish' === $new_status || 'publish' === $old_status ) {
+			$this->bump( 'post' );
+		}
+	}
+
+	public function on_deleted_post( int $post_id, ?\WP_Post $post = null ): void {
+		unset( $post_id );
+		if ( ! $post instanceof \WP_Post ) {
+			return;
+		}
+
+		if ( 'attachment' === $post->post_type ) {
 			$this->bump( 'attachment' );
+		} elseif ( 'publish' === $post->post_status ) {
+			$this->bump( 'post' );
 		}
 	}
 
@@ -127,15 +195,28 @@ final class Cache {
 			return;
 		}
 
-		// custom_logo lives in theme_mods_<stylesheet>.
-		if ( in_array( $option, array( 'blogname', 'blogdescription', 'site_icon', 'home', 'siteurl' ), true ) || str_starts_with( $option, 'theme_mods_' ) ) {
+		if ( in_array( $option, self::OPTIONS, true ) || str_starts_with( $option, 'theme_mods_' ) ) {
 			$this->bump( 'option' );
 		}
 	}
 
+	/**
+	 * Core fires this on every save, usually with the terms the post already had.
+	 *
+	 * @param array<mixed> $terms
+	 * @param array<mixed> $tt_ids
+	 * @param array<mixed> $old_tt_ids
+	 */
+	public function on_object_terms( int $object_id, array $terms, array $tt_ids, string $taxonomy, bool $append, array $old_tt_ids ): void {
+		unset( $object_id, $terms, $taxonomy, $append );
+		if ( array() !== array_diff( $tt_ids, $old_tt_ids ) || array() !== array_diff( $old_tt_ids, $tt_ids ) ) {
+			$this->bump( 'term' );
+		}
+	}
+
 	public function on_post_meta( mixed $meta_id, int $post_id, string $meta_key, mixed $meta_value = null ): void {
-		unset( $meta_id, $post_id, $meta_value );
-		if ( in_array( $meta_key, array( self::META_KEY, self::HASH_KEY, self::SNAP_KEY ), true ) ) {
+		unset( $meta_id, $meta_value );
+		if ( in_array( $meta_key, array( self::META_KEY, self::SNAP_KEY ), true ) ) {
 			return;
 		}
 
@@ -144,8 +225,21 @@ final class Cache {
 			return;
 		}
 
+		// Cropping, and plugins that write alt text, change only these.
+		if ( in_array( $meta_key, array( '_wp_attached_file', '_wp_attachment_metadata', '_wp_attachment_image_alt' ), true ) ) {
+			$this->bump( 'attachment' );
+			return;
+		}
+
+		if ( '_thumbnail_id' === $meta_key ) {
+			if ( 'publish' === get_post_status( $post_id ) ) {
+				$this->bump( 'post' );
+			}
+			return;
+		}
+
 		if ( str_starts_with( $meta_key, '_' ) ) {
-			return; // Private meta never appears in public render output.
+			return; // Other private meta never appears in public render output.
 		}
 
 		// Public keys invalidate per key; unrelated keys no longer flush every cached document.
@@ -166,6 +260,13 @@ final class Cache {
 	 * @param list<string> $dependencies
 	 */
 	private function hash( string $source, RenderContext $context, array $dependencies ): string {
+		// One query for every counter instead of one each.
+		$names = array_map( static fn( string $type ): string => self::VERSION_PREFIX . $type, $dependencies );
+		if ( str_contains( implode( '|', $dependencies ), 'meta:' ) ) {
+			$names[] = self::VERSION_PREFIX . 'meta';
+		}
+		wp_prime_option_caches( $names );
+
 		$versions = array();
 		foreach ( $dependencies as $type ) {
 			$versions[ $type ] = $this->version( $type );
@@ -215,16 +316,39 @@ final class Cache {
 		return max( 1, $local + $base );
 	}
 
-	private function bump( string $type ): void {
-		if ( isset( $this->bumped[ $type ] ) ) {
-			return;
+	/**
+	 * Raises counters that changed more than once in this request. Without it,
+	 * a page cached halfway through an import would keep that half.
+	 */
+	public function flush_repeats(): void {
+		foreach ( array_keys( array_filter( $this->bumped ) ) as $type ) {
+			$this->bumped[ $type ] = false;
+			$this->increment( $type );
 		}
+	}
+
+	private function bump( string $type ): void {
 		if ( ! in_array( $type, self::DEPENDENCY_TYPES, true ) && ! str_starts_with( $type, 'meta:' ) ) {
 			return;
 		}
 
-		$this->bumped[ $type ] = true;
-		$key                   = self::VERSION_PREFIX . $type;
+		// The memo below belongs to the current site only.
+		if ( function_exists( 'ms_is_switched' ) && ms_is_switched() ) {
+			$this->increment( $type );
+			return;
+		}
+
+		if ( isset( $this->bumped[ $type ] ) ) {
+			$this->bumped[ $type ] = true;
+			return;
+		}
+
+		$this->bumped[ $type ] = false;
+		$this->increment( $type );
+	}
+
+	private function increment( string $type ): void {
+		$key = self::VERSION_PREFIX . $type;
 		update_option( $key, (int) get_option( $key, 1 ) + 1, false );
 	}
 }

@@ -20,6 +20,8 @@ export type SongNote = { freq: number | null; seconds: number; tie: boolean };
 export const SONG_TEMPO = 2.5;
 export const SONG_STACCATO = 0.9;
 const MAX_NOTES = 2000;
+// Repeated dots and triplets multiply; keep a note between 1/64 and 16 beats.
+const beats = (length: number) => Math.min(16, Math.max(1 / 64, length));
 const NOTE_MAP = [0, 2, 3, 5, 7, 8, 10]; // A..G as music.note_map.
 const LENGTHS: Record<string, number> = { w: 4, h: 2, q: 1, e: 0.5, s: 0.25 };
 
@@ -48,8 +50,8 @@ export function parseSong(song: string): SongNote[] {
         if (/\d/.test(song[i] ?? "")) i++;
       } else if (ch >= "0" && ch <= "9") (octave = Number(ch)), i++;
       else if (LENGTHS[ch]) (len = LENGTHS[ch] ?? 1), i++;
-      else if (ch === "t") (len = (2 * len) / 3), i++;
-      else if (ch === ".") (len *= 1.5), i++;
+      else if (ch === "t") (len = beats((2 * len) / 3)), i++;
+      else if (ch === ".") (len = beats(len * 1.5)), i++;
       else break;
     }
     const ch = song[i++];

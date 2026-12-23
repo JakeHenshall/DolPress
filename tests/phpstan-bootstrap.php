@@ -5,7 +5,7 @@
  * @package DolPress
  */
 
-define( 'DOLPRESS_VERSION', '0.1.0' );
+define( 'DOLPRESS_VERSION', '0.2.0' );
 define( 'DOLPRESS_FILE', 'dolpress.php' );
 define( 'DOLPRESS_PATH', __DIR__ . '/../' );
 define( 'DOLPRESS_URL', 'https://example.test/wp-content/plugins/dolpress/' );

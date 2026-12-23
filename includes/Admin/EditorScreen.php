@@ -10,7 +10,9 @@ declare(strict_types=1);
 namespace Nought\DolPress\Admin;
 
 use Nought\DolPress\Contracts\CommandRegistryInterface;
+use Nought\DolPress\Rendering\Frontend;
 use Nought\DolPress\Support\BinStore;
+use Nought\DolPress\Support\DocumentPolicy;
 use Nought\DolPress\Support\SettingsRepository;
 
 final class EditorScreen {
@@ -55,7 +57,9 @@ final class EditorScreen {
 		}
 
 		if ( is_readable( $style ) ) {
-			wp_enqueue_style( 'dolpress-editor', DOLPRESS_URL . 'assets/dist/editor.css', array(), $ver );
+			// The preview shows the document with the same styles visitors get.
+			wp_enqueue_style( 'dolpress-frontend', DOLPRESS_URL . 'assets/dist/frontend.css', array(), $ver );
+			wp_enqueue_style( 'dolpress-editor', DOLPRESS_URL . 'assets/dist/editor.css', array( 'dolpress-frontend' ), $ver );
 		}
 
 		wp_add_inline_script(
@@ -65,6 +69,18 @@ final class EditorScreen {
 			'window.dolpressEditor = ' . wp_json_encode( $this->boot_data( $post ), JSON_HEX_TAG | JSON_HEX_AMP ) . ';',
 			'before'
 		);
+	}
+
+	/**
+	 * As the REST API reports it. New posts have no GMT time yet; REST derives
+	 * one, and a different answer here reads as someone else's edit.
+	 */
+	private static function modified_gmt( \WP_Post $post ): string {
+		$gmt = '0000-00-00 00:00:00' === $post->post_modified_gmt
+			? gmdate( 'Y-m-d H:i:s', (int) strtotime( $post->post_modified ) - (int) ( (float) get_option( 'gmt_offset' ) * HOUR_IN_SECONDS ) )
+			: $post->post_modified_gmt;
+
+		return (string) mysql_to_rfc3339( $gmt );
 	}
 
 	/**
@@ -82,44 +98,49 @@ final class EditorScreen {
 			&& get_current_user_id() === (int) $post->post_author;
 
 		return array(
-			'version'      => DOLPRESS_VERSION,
-			'grammar'      => DOLPRESS_GRAMMAR_VERSION,
-			'postId'       => $post->ID,
-			'source'       => $post->post_content,
-			'modifiedGmt'  => mysql_to_rfc3339( $post->post_modified_gmt ),
-			'mode'         => $mode,
-			'binNums'      => ( new BinStore() )->numbers( $post->ID ),
-			'autosavePost' => $autosave_updates_post,
-			'settings'     => array(
+			'version'        => DOLPRESS_VERSION,
+			'grammar'        => DOLPRESS_GRAMMAR_VERSION,
+			'postId'         => $post->ID,
+			'source'         => $post->post_content,
+			'modifiedGmt'    => self::modified_gmt( $post ),
+			'autoDraft'      => 'auto-draft' === $post->post_status,
+			'mode'           => $mode,
+			'binNums'        => ( new BinStore() )->numbers( $post->ID ),
+			'autosavePost'   => $autosave_updates_post,
+			// In the HTML of $HC$ an encoded tag is something else.
+			'encoded'        => ! current_user_can( 'unfiltered_html' ) && false === stripos( $post->post_content, '$HC' ),
+			'settings'       => array(
 				'strictDiagnostics' => (bool) $this->settings->get( 'strict_diagnostics', false ),
 				'maxSourceBytes'    => (int) $this->settings->get( 'max_source_bytes', 102400 ),
 				'maxTokenCount'     => (int) $this->settings->get( 'max_token_count', 20000 ),
 				'maxCommandCount'   => (int) $this->settings->get( 'max_command_count', 200 ),
 				'maxNestingDepth'   => (int) $this->settings->get( 'max_nesting_depth', 8 ),
 			),
-			'commands'     => $this->commands->schemas(),
-			'rest'         => array(
+			'commands'       => $this->commands->schemas(),
+			'rest'           => array(
 				'root'     => esc_url_raw( rest_url() ),
 				'nonce'    => wp_create_nonce( 'wp_rest' ),
 				'preview'  => rest_url( 'dolpress/v1/preview' ),
 				'schema'   => rest_url( 'dolpress/v1/commands' ),
-				'post'     => rest_url( $this->rest_route( $post ) ),
-				'autosave' => rest_url( $this->rest_route( $post ) . '/autosaves' ),
+				'post'     => add_query_arg( DocumentPolicy::SAVE_QUERY, $post->ID, rest_url( $this->rest_route( $post ) ) ),
+				'autosave' => add_query_arg( DocumentPolicy::SAVE_QUERY, $post->ID, rest_url( $this->rest_route( $post ) . '/autosaves' ) ),
 				'current'  => add_query_arg( 'context', 'edit', rest_url( $this->rest_route( $post ) ) ),
 				'form'     => rest_url( 'dolpress/v1/form' ),
 				'bins'     => rest_url( 'dolpress/v1/bins' ),
 				'macro'    => rest_url( 'dolpress/v1/macro' ),
 			),
-			'capabilities' => array(
+			'capabilities'   => array(
 				'edit'    => current_user_can( 'edit_post', $post->ID ),
 				'publish' => current_user_can( 'publish_post', $post->ID ),
 			),
 			// Safe mode is honoured for administrators only (SafeMode::is_request_safe),
 			// so nobody else is shown a link that would do nothing.
-			'safeModeUrl'  => current_user_can( 'manage_options' ) ? $this->safe_mode->bypass_url( $post->ID ) : '',
-			'previewUrl'   => get_preview_post_link( $post ),
-			'workerUrl'    => DOLPRESS_URL . 'assets/dist/parser-worker.js',
-			'strings'      => $this->strings(),
+			'safeModeUrl'    => current_user_can( 'manage_options' ) ? $this->safe_mode->bypass_url( $post->ID ) : '',
+			'previewUrl'     => get_preview_post_link( $post ),
+			'workerUrl'      => DOLPRESS_URL . 'assets/dist/parser-worker.js',
+			'strings'        => $this->strings(),
+			// The preview shares its buttons, songs and forms with public pages.
+			'runtimeStrings' => Frontend::strings(),
 		);
 	}
 
@@ -141,6 +162,10 @@ final class EditorScreen {
 			'field'              => __( 'Field', 'dolpress' ),
 			'sprite'             => __( 'Sprite', 'dolpress' ),
 			'searchCommands'     => __( 'Search commands', 'dolpress' ),
+			'commands'           => __( 'Commands', 'dolpress' ),
+			'noMatches'          => __( 'No command matches this search.', 'dolpress' ),
+			'flags'              => __( 'Flags', 'dolpress' ),
+			'required'           => __( 'required', 'dolpress' ),
 			'insert'             => __( 'Insert', 'dolpress' ),
 			'cancel'             => __( 'Cancel', 'dolpress' ),
 			'diagnostics'        => __( 'Diagnostics', 'dolpress' ),
@@ -159,16 +184,18 @@ final class EditorScreen {
 			'autosaved'          => __( 'Autosaved', 'dolpress' ),
 			'saving'             => __( 'Saving…', 'dolpress' ),
 			'conflict'           => __( 'Save blocked: changed elsewhere', 'dolpress' ),
-			'saveError'          => __( 'Save failed', 'dolpress' ),
+			'saveError'          => __( 'Save failed, trying again', 'dolpress' ),
 			'parseOk'            => __( 'No errors', 'dolpress' ),
 			'parseErrors'        => __( 'Has errors', 'dolpress' ),
+			/* translators: %d: number of errors. */
+			'errorCount'         => __( 'Errors in this document: %d', 'dolpress' ),
 			'previewUpdated'     => __( 'Preview updated.', 'dolpress' ),
 			'previewFailed'      => __( 'Preview failed.', 'dolpress' ),
 			'previewHelp'        => __( 'Preview failed. Use safe mode if the editor cannot recover.', 'dolpress' ),
 			'previewHelpNoAdmin' => __( 'Preview failed. Ask an administrator if the editor cannot recover.', 'dolpress' ),
 			/* translators: %d: number of structural errors in the document. */
 			'strictConfirm'      => __( 'This document has %d structural error(s). Publish anyway?', 'dolpress' ),
-			'saveFailed'         => __( 'Save failed.', 'dolpress' ),
+			'saveFailed'         => __( 'Save failed. DolPress keeps trying.', 'dolpress' ),
 			'savedNotice'        => __( 'Saved.', 'dolpress' ),
 			'conflictNotice'     => __( 'This document was changed somewhere else since you opened it. Saving is paused so neither version is lost.', 'dolpress' ),
 			'loadLatest'         => __( 'Load the latest version', 'dolpress' ),

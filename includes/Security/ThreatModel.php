@@ -15,7 +15,7 @@ final class ThreatModel {
 	 */
 	public static function document(): array {
 		return array(
-			'version'         => '0.1.0',
+			'version'         => DOLPRESS_VERSION,
 			'trustBoundaries' => array(
 				'untrusted_source' => 'Authors and imported post_content.',
 				'wordpress_core'   => 'Capabilities, REST, posts, media, comments.',
@@ -41,7 +41,7 @@ final class ThreatModel {
 			),
 			'abuseCases'      => array(
 				'arbitrary_php'       => 'Commands cannot include PHP or callbacks from source.',
-				'xss'                 => 'All text is escaped; tags pass a plugin kses policy.',
+				'xss'                 => 'All text is escaped; tags pass a plugin kses policy. Only the comment form is printed as WordPress and its plugins make it.',
 				'csrf'                => 'REST uses cookie auth + wp_rest nonce; admin settings use Settings API.',
 				'ssrf'                => 'No remote fetches from document source.',
 				'sql_injection'       => 'No SQL fragments; WP_Query only through a schema.',

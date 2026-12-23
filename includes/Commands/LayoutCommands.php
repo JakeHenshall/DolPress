@@ -11,6 +11,7 @@ namespace Nought\DolPress\Commands;
 
 use Nought\DolPress\Rendering\Html;
 use Nought\DolPress\Rendering\RenderContext;
+use Nought\DolPress\Rendering\StyleState;
 
 final class LayoutCommand extends AbstractCommand {
 	/**
@@ -262,7 +263,7 @@ final class CursorMoveCommand extends AbstractCommand {
 				'',
 				array(
 					'class' => 'dolpress-cm',
-					'style' => 'margin-left:' . $x . 'ch',
+					'style' => 'margin-inline-start:' . StyleState::columns( $x ),
 				)
 			);
 		}

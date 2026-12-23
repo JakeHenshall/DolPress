@@ -103,3 +103,4 @@ function matchTree(nodes, expected) {
   });
 }
 require("./song.test.cjs");
+require("./palette.test.cjs");

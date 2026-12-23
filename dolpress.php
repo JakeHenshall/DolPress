@@ -3,7 +3,7 @@
  * Plugin Name: DolPress
  * Plugin URI: https://nought.digital
  * Description: A DolDoc-inspired document editor for WordPress by Nought Digital.
- * Version: 0.1.0
+ * Version: 0.2.0
  * Requires at least: 6.7
  * Requires PHP: 8.1
  * Author: Nought Digital
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'DOLPRESS_VERSION', '0.1.0' );
+define( 'DOLPRESS_VERSION', '0.2.0' );
 define( 'DOLPRESS_FILE', __FILE__ );
 define( 'DOLPRESS_PATH', plugin_dir_path( __FILE__ ) );
 define( 'DOLPRESS_URL', plugin_dir_url( __FILE__ ) );
@@ -41,13 +41,6 @@ register_activation_hook(
 	DOLPRESS_FILE,
 	static function ( $network_wide = false ): void {
 		Nought\DolPress\Activator::activate( (bool) $network_wide );
-	}
-);
-
-register_deactivation_hook(
-	DOLPRESS_FILE,
-	static function (): void {
-		Nought\DolPress\Deactivator::deactivate();
 	}
 );
 

@@ -19,19 +19,25 @@ function audioContext(): AudioContext | null {
   return sharedAudioCtx;
 }
 
-let liveRegion: HTMLElement | null = null;
+const statuses = new WeakMap<Element, HTMLElement>();
 
-function announceFront(text: string): void {
-  if (!liveRegion || !liveRegion.isConnected) {
-    liveRegion = document.createElement("div");
-    liveRegion.className = "screen-reader-text dolpress-live";
-    liveRegion.setAttribute("role", "status");
-    liveRegion.setAttribute("aria-live", "polite");
-    document.body.appendChild(liveRegion);
+/**
+ * Tells everyone, not only screen-reader users, what a control did: the
+ * message appears right after it.
+ */
+function report(control: HTMLElement, text: string): void {
+  let status = statuses.get(control);
+  if (!status?.isConnected) {
+    status = document.createElement("span");
+    status.className = "dolpress-status";
+    status.setAttribute("role", "status");
+    control.after(status);
+    statuses.set(control, status);
   }
-  liveRegion.textContent = "";
+  const el = status;
+  el.textContent = "";
   window.setTimeout(() => {
-    if (liveRegion) liveRegion.textContent = text;
+    el.textContent = text;
   }, 30);
 }
 
@@ -58,7 +64,7 @@ async function postJson(url: string, data: Record<string, unknown>): Promise<unk
   return response.json();
 }
 
-/** Screen-reader messages. Frontend.php localises them as dolpressFront.strings. */
+/** Status messages. Frontend.php localises them as dolpressFront.strings. */
 export type ActionStrings = {
   saved: string;
   saveFailed: string;
@@ -66,25 +72,18 @@ export type ActionStrings = {
   actionFailed: string;
   confirm: string;
   playing: string;
+  stopped: string;
   noNotes: string;
-};
-
-const ENGLISH: ActionStrings = {
-  saved: "Saved.",
-  saveFailed: "Save failed.",
-  done: "Done.",
-  actionFailed: "Action failed.",
-  confirm: "Continue?",
-  playing: "Playing song.",
-  noNotes: "Song has no playable notes.",
 };
 
 export type ActionOptions = {
   toggleSource?: () => void;
+  preview?: () => void;
   postId?: number;
   formUrl?: string;
   macroUrl?: string;
-  strings?: Partial<ActionStrings>;
+  /** The editor passes these; pages get them as dolpressFront.strings. */
+  strings?: ActionStrings;
 };
 
 /**
@@ -104,8 +103,7 @@ function closeEnclosing(button: HTMLElement): void {
 }
 
 export function bindDocumentActions(root: HTMLElement, opts: ActionOptions): void {
-  const front = (window as unknown as { dolpressFront?: { strings?: Partial<ActionStrings> } }).dolpressFront;
-  const s: ActionStrings = { ...ENGLISH, ...front?.strings, ...opts.strings };
+  const s = opts.strings || (window as unknown as { dolpressFront: { strings: ActionStrings } }).dolpressFront.strings;
   const scrollBehavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 
   // Plugin macros POST to the editor-only endpoint; the server re-checks the
@@ -116,8 +114,8 @@ export function bindDocumentActions(root: HTMLElement, opts: ActionOptions): voi
     const data: Record<string, unknown> = { postId: opts.postId, name };
     if (value !== null) data.payload = { value };
     postJson(opts.macroUrl, data)
-      .then(() => announceFront(s.done))
-      .catch(() => announceFront(s.actionFailed));
+      .then(() => report(button, s.done))
+      .catch(() => report(button, s.actionFailed));
   };
 
   root.addEventListener("click", (event) => {
@@ -137,7 +135,7 @@ export function bindDocumentActions(root: HTMLElement, opts: ActionOptions): voi
     if (action === "top") window.scrollTo({ top: 0, behavior: scrollBehavior });
     if (action === "print") window.print();
     if (action === "toggle-source") opts.toggleSource?.();
-    if (action === "preview") window.open(window.location.href, "_blank", "noopener");
+    if (action === "preview") opts.preview?.();
     if (action === "jump") {
       const target = button.getAttribute("data-dolpress-target");
       // Anchor ids repeat when several documents share a page (archives), so
@@ -162,11 +160,8 @@ export function bindDocumentActions(root: HTMLElement, opts: ActionOptions): voi
       if (details) details.open = !details.open;
     }
     if (action === "submit-form") {
-      const formEl = (button as HTMLButtonElement).form || button.closest("form");
-      if (formEl instanceof HTMLFormElement) {
-        event.preventDefault();
-        void submitForm(formEl, opts.postId, opts.formUrl, s);
-      }
+      event.preventDefault();
+      void submitForm(root, button, opts, s);
     }
     // A plugin macro, either as the action itself ($MA,...,ACTION="name"$) or
     // as a left-click hook (LC=).
@@ -188,58 +183,76 @@ export function bindDocumentActions(root: HTMLElement, opts: ActionOptions): voi
     const formEl = event.target;
     if (!(formEl instanceof HTMLFormElement) || !formEl.classList.contains("dolpress-form")) return;
     event.preventDefault();
-    void submitForm(formEl, opts.postId, opts.formUrl, s);
+    void submitForm(root, event.submitter || formEl, opts, s);
+  });
+
+  // "Saved." stops being true as soon as a field changes.
+  root.addEventListener("input", () => {
+    root.querySelectorAll(".dolpress-status").forEach((el) => (el.textContent = ""));
   });
 }
 
-async function submitForm(formEl: HTMLFormElement, postId: number | undefined, formUrl: string | undefined, s: ActionStrings) {
+/**
+ * Saves the document's own fields. They are found by their form attribute, not
+ * through a <form>: the editor preview sits inside WordPress's post form, where
+ * browsers drop nested forms and would hand over the whole post form instead.
+ */
+async function submitForm(root: HTMLElement, control: HTMLElement, { postId, formUrl }: ActionOptions, s: ActionStrings) {
   if (!postId || !formUrl) return;
   const values: Record<string, string> = {};
-  // form.elements includes fields tied to the form with form="id" from outside
-  // it, so the fields need not be nested inside the form element.
-  const fields = new Set<Element>(Array.from(formEl.elements));
-  formEl.closest(".dolpress-document")?.querySelectorAll(`[form="dolpress-form-${postId}"]`).forEach((el) => fields.add(el));
-  for (const el of fields) {
-    if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement)) continue;
-    if (!el.name || el.disabled) continue;
-    if (el instanceof HTMLInputElement && el.type === "checkbox") values[el.name] = el.checked ? "1" : "0";
-    else if (el instanceof HTMLInputElement && el.type === "radio") {
-      if (el.checked) values[el.name] = el.value;
-    } else if (!(el instanceof HTMLInputElement && /^(submit|button|reset|file)$/.test(el.type))) values[el.name] = el.value;
-  }
+  root.querySelectorAll<HTMLInputElement>(`:is(input, select, textarea)[form="dolpress-form-${postId}"]`).forEach((el) => {
+    if (!el.name || el.disabled || (el.type === "radio" && !el.checked)) return;
+    values[el.name] = el.type === "checkbox" ? String(Number(el.checked)) : el.value;
+  });
   try {
-    await postJson(formUrl, { postId, values });
-    announceFront(s.saved);
+    const { saved } = (await postJson(formUrl, { postId, values })) as { saved: string[] };
+    // The server skips fields this user may not change.
+    report(control, saved.length < Object.keys(values).length ? s.saveFailed : s.saved);
   } catch {
-    announceFront(s.saveFailed);
+    report(control, s.saveFailed);
   }
 }
 
-function flashButton(button: HTMLElement, seconds: number): void {
-  button.classList.add("dolpress-playing");
-  window.setTimeout(() => button.classList.remove("dolpress-playing"), Math.max(900, seconds * 1000));
-}
+let playing: { button: HTMLElement; stop: () => void } | null = null;
 
 function playSong(notes: string, button: HTMLElement, s: ActionStrings): void {
+  // Pressing the button again stops the song (WCAG 1.4.2).
+  const again = playing?.button === button;
+  playing?.stop();
+  if (again) return report(button, s.stopped);
+
   const ctx = audioContext();
   if (!ctx) return;
-  const song = parseSong(notes);
-  let t = ctx.currentTime;
+  const output = ctx.createGain();
+  output.gain.value = 0.08;
+  output.connect(ctx.destination);
+  const start = ctx.currentTime;
+  let t = start;
   let played = 0;
-  for (const note of song) {
+  for (const note of parseSong(notes)) {
     if (note.freq !== null) {
       ++played;
       const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
       osc.frequency.value = note.freq;
-      gain.gain.value = 0.08;
-      osc.connect(gain);
-      gain.connect(ctx.destination);
+      osc.connect(output);
       osc.start(t);
       osc.stop(t + note.seconds * (note.tie ? 1 : SONG_STACCATO));
     }
     t += note.seconds;
   }
-  flashButton(button, t - ctx.currentTime);
-  announceFront(played > 0 ? s.playing : s.noNotes);
+  if (!played) return report(button, s.noNotes);
+
+  const stop = () => {
+    window.clearTimeout(timer);
+    output.disconnect();
+    button.setAttribute("aria-pressed", "false");
+    playing = null;
+  };
+  const timer = window.setTimeout(() => {
+    stop();
+    report(button, "");
+  }, (t - start) * 1000);
+  button.setAttribute("aria-pressed", "true");
+  playing = { button, stop };
+  report(button, s.playing);
 }

@@ -50,6 +50,25 @@ final class FieldForm {
 	}
 
 	/**
+	 * Tells the author why a field shows nothing.
+	 *
+	 * @param array{ok: bool, arguments: array<string, mixed>, diagnostics: list<array<string, mixed>>} $result
+	 * @return array{ok: bool, arguments: array<string, mixed>, diagnostics: list<array<string, mixed>>}
+	 */
+	public static function check_key( array $result, SettingsRepository $settings ): array {
+		$key = (string) ( $result['arguments']['KEY'] ?? '' );
+		if ( '' !== $key && empty( $result['arguments']['BI'] ) && ! $settings->is_meta_key_allowed( $key ) ) {
+			$result['diagnostics'][] = array(
+				'severity' => 'warning',
+				'code'     => 'W_META_KEY',
+				'message'  => sprintf( 'Nothing is shown because "%s" is not an allowed meta key. An administrator can add it in Settings > DolPress.', $key ),
+			);
+		}
+
+		return $result;
+	}
+
+	/**
 	 * Stored meta value; '' when unset or there is no post.
 	 */
 	public static function stored( RenderContext $context, string $key ): mixed {
@@ -136,6 +155,10 @@ final class DataCommand extends AbstractCommand {
 		);
 	}
 
+	public function validate( array $arguments, array $flags, RenderContext $context ): array {
+		return FieldForm::check_key( parent::validate( $arguments, $flags, $context ), $this->settings );
+	}
+
 	public function render( array $arguments, array $flags, RenderContext $context ): string {
 		$key = (string) ( $arguments['KEY'] ?? '' );
 		if ( ! $this->settings->is_meta_key_allowed( $key ) ) {
@@ -204,6 +227,10 @@ final class CheckBoxCommand extends AbstractCommand {
 				),
 			),
 		);
+	}
+
+	public function validate( array $arguments, array $flags, RenderContext $context ): array {
+		return FieldForm::check_key( parent::validate( $arguments, $flags, $context ), $this->settings );
 	}
 
 	public function render( array $arguments, array $flags, RenderContext $context ): string {
@@ -275,19 +302,28 @@ final class ListCommand extends AbstractCommand {
 		);
 	}
 
+	public function validate( array $arguments, array $flags, RenderContext $context ): array {
+		return FieldForm::check_key( parent::validate( $arguments, $flags, $context ), $this->settings );
+	}
+
 	public function render( array $arguments, array $flags, RenderContext $context ): string {
 		$key = (string) ( $arguments['KEY'] ?? '' );
 		if ( ! $this->settings->is_meta_key_allowed( $key ) ) {
 			return '';
 		}
 
-		$choices = array_filter( array_map( 'trim', explode( ',', (string) ( $arguments['D'] ?? '' ) ) ) );
+		$choices = array_filter( array_map( 'trim', explode( ',', (string) ( $arguments['D'] ?? '' ) ) ), static fn( string $choice ): bool => '' !== $choice );
 		if ( array() === $choices ) {
 			return '';
 		}
 
 		$raw     = FieldForm::stored( $context, $key );
 		$current = is_scalar( $raw ) ? (string) $raw : '';
+		if ( '' !== $current && ! in_array( $current, $choices, true ) ) {
+			// Otherwise the browser selects the first choice, and saving any
+			// other field would overwrite the stored value with it.
+			array_unshift( $choices, $current );
+		}
 
 		$context->note_dependency( 'meta', $key );
 		$opts = '';
@@ -417,6 +453,10 @@ final class HexCommand extends AbstractCommand {
 		);
 	}
 
+	public function validate( array $arguments, array $flags, RenderContext $context ): array {
+		return FieldForm::check_key( parent::validate( $arguments, $flags, $context ), $this->settings );
+	}
+
 	public function render( array $arguments, array $flags, RenderContext $context ): string {
 		$data = '';
 		if ( ! empty( $arguments['BI'] ) ) {
@@ -437,7 +477,7 @@ final class HexCommand extends AbstractCommand {
 			return '';
 		}
 
-		return '<pre class="dolpress-hx">' . Html::text( self::dump( $data ) ) . '</pre>';
+		return '<pre class="dolpress-hx" tabindex="0">' . Html::text( self::dump( $data ) ) . '</pre>';
 	}
 
 	/**

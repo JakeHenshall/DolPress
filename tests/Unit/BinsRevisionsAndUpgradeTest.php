@@ -15,6 +15,7 @@ namespace {
 		final class WP_Post {
 			public int $ID = 0;
 			public string $post_type = 'post';
+			public string $post_content = '';
 		}
 		// phpcs:enable
 	}
@@ -66,6 +67,9 @@ namespace Nought\DolPress\Tests\Unit {
 		/** @var array<string, mixed> In-memory options. */
 		private array $options = array();
 
+		/** @var array<string, bool> */
+		private array $autoload = array();
+
 		protected function setUp(): void {
 			parent::setUp();
 			Monkey\setUp();
@@ -94,6 +98,12 @@ namespace Nought\DolPress\Tests\Unit {
 			Functions\when( 'update_option' )->alias(
 				function ( $key, $value ) {
 					$this->options[ $key ] = $value;
+					return true;
+				}
+			);
+			Functions\when( 'wp_set_option_autoload' )->alias(
+				function ( $key, $autoload ) {
+					$this->autoload[ $key ] = $autoload;
 					return true;
 				}
 			);
@@ -309,6 +319,8 @@ namespace Nought\DolPress\Tests\Unit {
 			$this->assertTrue( $settings['uninstall_delete_data'] );
 			$this->assertSame( array_keys( SettingsSanitizer::defaults() ), array_values( array_intersect( array_keys( SettingsSanitizer::defaults() ), array_keys( $settings ) ) ), 'missing keys added' );
 			$this->assertSame( 2, $this->options['dolpress_cache_version_post'], 'render cache invalidated' );
+
+			$this->assertTrue( $this->autoload['dolpress_settings'] ?? null, 'loaded with the other options instead of in its own query' );
 
 			$this->assertFalse( Activator::maybe_upgrade(), 'no-op when the version matches' );
 			$this->assertSame( 2, $this->options['dolpress_cache_version_post'] );

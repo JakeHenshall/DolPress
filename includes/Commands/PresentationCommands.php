@@ -28,12 +28,12 @@ final class TextCommand extends AbstractCommand {
 		return array(
 			'code'      => 'TX',
 			'label'     => 'Text span',
-			'help'      => 'Styled text span. +CX centres, +LX/+L and +RX/+R justify left or right (block). +UL, +IV, +BK and +HL set underline, invert, blink and highlight on this span only. SX=/SY= shift it by up to 7 pixels. Accepted without web effect: +T (it always has a tag), +L/+TR/+LS (native widget behaviours; use $LK$, $TR$ or $LS$), D= (define-string indirection) and SCX= (marquee scrolling, not animated for accessibility).',
+			'help'      => 'Styled text span. H=2 to H=6 makes it a heading, which screen readers use to move around the page. +CX centres, +LX/+L and +RX/+R justify left or right (block). +UL, +IV, +BK and +HL set underline, invert, blink and highlight on this span only. SX=/SY= shift it by up to 7 pixels. Accepted without web effect: +T (it always has a tag), +L/+TR/+LS (native widget behaviours; use $LK$, $TR$ or $LS$), D= (define-string indirection) and SCX= (marquee scrolling, not animated for accessibility).',
 			'group'     => 'presentation',
 			'cacheable' => true,
 			'public'    => true,
 			'preview'   => true,
-			'examples'  => array( '$TX+CX,"WELCOME TO THE TEMPLE"$', '$TX+UL,"underlined"$' ),
+			'examples'  => array( '$TX+CX,"WELCOME TO THE TEMPLE"$', '$TX,"Opening hours",H=2$', '$TX+UL,"underlined"$' ),
 			'schema'    => array(
 				'flags'      => array( 'CX', 'L', 'R', 'LX', 'RX', 'CLASS', 'UL', 'IV', 'BK', 'HL', 'T', 'TR', 'LS', 'H' ),
 				'positional' => array(
@@ -44,6 +44,12 @@ final class TextCommand extends AbstractCommand {
 					),
 				),
 				'named'      => array(
+					array(
+						'name' => 'H',
+						'type' => 'int',
+						'min'  => 2,
+						'max'  => 6,
+					),
 					array(
 						'name' => 'CLASS',
 						'type' => 'string',
@@ -106,8 +112,14 @@ final class TextCommand extends AbstractCommand {
 
 		$aligned = self::flag( $flags, 'CX' ) || self::flag( $flags, 'L' ) || self::flag( $flags, 'R' ) || self::flag( $flags, 'LX' ) || self::flag( $flags, 'RX' );
 
+		$level = (int) ( $arguments['H'] ?? 0 );
+		$tag   = $aligned ? 'p' : 'span';
+		if ( $level > 0 && '' === trim( $text ) ) {
+			return ''; // Screen readers would announce a heading with no name.
+		}
+
 		return $this->el(
-			$aligned ? 'p' : 'span',
+			$level > 0 ? 'h' . $level : $tag,
 			$text,
 			array(
 				'class' => $class,
@@ -495,6 +507,8 @@ final class LinkCommand extends AbstractCommand {
 		if ( ! $context->consume_query() ) {
 			return '';
 		}
+		// A post with this slug may be published later.
+		$context->note_dependency( 'post', 0 );
 
 		if ( function_exists( 'get_page_by_path' ) ) {
 			$page = get_page_by_path( sanitize_title( $target ) );
@@ -589,7 +603,7 @@ final class ButtonCommand extends AbstractCommand {
 
 	public function render( array $arguments, array $flags, RenderContext $context ): string {
 		$action = ActionRegistry::sanitise_name( (string) ( $arguments['ACTION'] ?? 'top' ) );
-		if ( '' === $action || ! $this->actions->is_allowed( $action ) ) {
+		if ( '' === $action || ! $this->actions->is_live( $action, $context ) ) {
 			return Html::text( (string) ( $arguments['TEXT'] ?? 'Button' ) );
 		}
 

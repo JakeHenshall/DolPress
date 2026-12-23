@@ -2,14 +2,14 @@
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: DolPress 0.1.0\n"
+"Project-Id-Version: DolPress 0.2.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/dolpress\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-19T12:56:47+00:00\n"
+"POT-Creation-Date: 2026-12-23T16:39:05+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: dolpress\n"
@@ -18,7 +18,7 @@ msgstr ""
 #: dolpress.php
 #: includes/Admin/SettingsPage.php:26
 #: includes/Admin/SettingsPage.php:27
-#: includes/Admin/SettingsPage.php:219
+#: includes/Admin/SettingsPage.php:257
 msgid "DolPress"
 msgstr ""
 
@@ -42,207 +42,246 @@ msgstr ""
 msgid "DolPress activation failed"
 msgstr ""
 
-#: includes/Admin/EditorReplacement.php:100
+#. translators: %s: post title.
+#: includes/Admin/EditorReplacement.php:160
+#, php-format
+msgid "Edit “%s” in DolPress"
+msgstr ""
+
+#: includes/Admin/EditorReplacement.php:161
+msgid "Edit in DolPress"
+msgstr ""
+
+#: includes/Admin/EditorReplacement.php:312
+msgid "This post was written in another editor. Once you save it here, HTML, shortcodes and line breaks in it can show as plain text."
+msgstr ""
+
+#: includes/Admin/EditorReplacement.php:320
 msgid "DolPress requires JavaScript. Use safe mode to restore the native editor."
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:134
+#: includes/Admin/EditorScreen.php:155
+#: includes/Admin/SettingsPage.php:93
 msgid "Source"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:135
+#: includes/Admin/EditorScreen.php:156
+#: includes/Admin/SettingsPage.php:94
 msgid "Rendered"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:136
+#: includes/Admin/EditorScreen.php:157
+#: includes/Admin/SettingsPage.php:95
 msgid "Split"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:137
+#: includes/Admin/EditorScreen.php:158
 msgid "Editor view"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:138
+#: includes/Admin/EditorScreen.php:159
 msgid "Insert command"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:139
+#: includes/Admin/EditorScreen.php:160
 msgid "Open native editor (safe mode)"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:140
+#: includes/Admin/EditorScreen.php:161
 msgid "Tree"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:141
+#: includes/Admin/EditorScreen.php:162
 msgid "Field"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:142
+#: includes/Admin/EditorScreen.php:163
+#: includes/Commands/SpriteCommands.php:92
 msgid "Sprite"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:143
+#: includes/Admin/EditorScreen.php:164
 msgid "Search commands"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:144
+#: includes/Admin/EditorScreen.php:165
+#: includes/Admin/SettingsPage.php:77
+msgid "Commands"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:166
+msgid "No command matches this search."
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:167
+msgid "Flags"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:168
+msgid "required"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:169
 msgid "Insert"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:145
+#: includes/Admin/EditorScreen.php:170
 msgid "Cancel"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:146
+#: includes/Admin/EditorScreen.php:171
 msgid "Diagnostics"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:147
+#: includes/Admin/EditorScreen.php:172
 msgid "Editor status"
 msgstr ""
 
 #. translators: 1: line number, 2: column number.
-#: includes/Admin/EditorScreen.php:149
+#: includes/Admin/EditorScreen.php:174
 #, php-format
 msgid "Line %1$d, column %2$d"
 msgstr ""
 
 #. translators: %d: document size in bytes.
-#: includes/Admin/EditorScreen.php:151
+#: includes/Admin/EditorScreen.php:176
 #, php-format
 msgid "%d bytes"
 msgstr ""
 
 #. translators: 1: severity (error, warning), 2: diagnostic code, 3: line number, 4: column number, 5: message.
-#: includes/Admin/EditorScreen.php:153
+#: includes/Admin/EditorScreen.php:178
 #, php-format
 msgid "%1$s %2$s at line %3$d, column %4$d: %5$s"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:154
+#: includes/Admin/EditorScreen.php:179
 msgid "error"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:155
+#: includes/Admin/EditorScreen.php:180
 msgid "warning"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:156
+#: includes/Admin/EditorScreen.php:181
 msgid "info"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:157
+#: includes/Admin/EditorScreen.php:182
 msgid "Saved"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:158
+#: includes/Admin/EditorScreen.php:183
 msgid "Unsaved changes"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:159
+#: includes/Admin/EditorScreen.php:184
 msgid "Autosaved"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:160
+#: includes/Admin/EditorScreen.php:185
 msgid "Saving…"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:161
+#: includes/Admin/EditorScreen.php:186
 msgid "Save blocked: changed elsewhere"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:162
-msgid "Save failed"
+#: includes/Admin/EditorScreen.php:187
+msgid "Save failed, trying again"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:163
+#: includes/Admin/EditorScreen.php:188
 msgid "No errors"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:164
+#: includes/Admin/EditorScreen.php:189
 msgid "Has errors"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:165
+#. translators: %d: number of errors.
+#: includes/Admin/EditorScreen.php:191
+#, php-format
+msgid "Errors in this document: %d"
+msgstr ""
+
+#: includes/Admin/EditorScreen.php:192
 msgid "Preview updated."
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:166
+#: includes/Admin/EditorScreen.php:193
 msgid "Preview failed."
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:167
+#: includes/Admin/EditorScreen.php:194
 msgid "Preview failed. Use safe mode if the editor cannot recover."
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:168
+#: includes/Admin/EditorScreen.php:195
 msgid "Preview failed. Ask an administrator if the editor cannot recover."
 msgstr ""
 
 #. translators: %d: number of structural errors in the document.
-#: includes/Admin/EditorScreen.php:170
+#: includes/Admin/EditorScreen.php:197
 #, php-format
 msgid "This document has %d structural error(s). Publish anyway?"
 msgstr ""
 
-#. translators: Announced when saving document fields failed.
-#: includes/Admin/EditorScreen.php:171
-#: includes/Rendering/Frontend.php:174
-msgid "Save failed."
+#: includes/Admin/EditorScreen.php:198
+msgid "Save failed. DolPress keeps trying."
 msgstr ""
 
 #. translators: Announced after document fields were saved.
-#: includes/Admin/EditorScreen.php:172
-#: includes/Rendering/Frontend.php:172
+#: includes/Admin/EditorScreen.php:199
+#: includes/Rendering/Frontend.php:341
 msgid "Saved."
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:173
+#: includes/Admin/EditorScreen.php:200
 msgid "This document was changed somewhere else since you opened it. Saving is paused so neither version is lost."
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:174
+#: includes/Admin/EditorScreen.php:201
 msgid "Load the latest version"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:175
+#: includes/Admin/EditorScreen.php:202
 msgid "Save mine anyway"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:176
+#: includes/Admin/EditorScreen.php:203
 msgid "Your text before loading the latest version"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:177
+#: includes/Admin/EditorScreen.php:204
 msgid "Copy my text"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:178
+#: includes/Admin/EditorScreen.php:205
 msgid "Your text was copied to the clipboard."
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:179
+#: includes/Admin/EditorScreen.php:206
 msgid "Copy failed. Select the text in the box and copy it manually."
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:180
+#: includes/Admin/EditorScreen.php:207
 msgid "Dismiss"
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:181
+#: includes/Admin/EditorScreen.php:208
 msgid "Latest version loaded. Your previous text is kept below."
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:182
+#: includes/Admin/EditorScreen.php:209
 msgid "Could not load the latest version."
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:183
+#: includes/Admin/EditorScreen.php:210
 msgid "Sprite inserted. It is stored when you save the post."
 msgstr ""
 
-#: includes/Admin/EditorScreen.php:184
+#: includes/Admin/EditorScreen.php:211
 msgid "No free sprite slots are left in this document."
 msgstr ""
 
@@ -258,173 +297,221 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:48
+#: includes/Admin/SettingsPage.php:46
 msgid "Editor"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:50
-msgid "DolPress replaces Gutenberg for selected public post types. Internal WordPress types cannot be enabled."
+#: includes/Admin/SettingsPage.php:46
+msgid "New posts of the selected types open in DolPress. Posts that already hold blocks, HTML or shortcodes keep their own editor and are shown unchanged; use “Edit in DolPress” in the post list to convert one."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:55
-#: includes/Admin/SettingsPage.php:100
+#: includes/Admin/SettingsPage.php:47
+#: includes/Admin/SettingsPage.php:155
 msgid "Enabled post types"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:56
+#: includes/Admin/SettingsPage.php:48
 msgid "Default editor mode"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:57
+#: includes/Admin/SettingsPage.php:48
+msgid "Each author’s last used mode takes priority."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:49
 msgid "Strict publishing diagnostics"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:57
+#: includes/Admin/SettingsPage.php:49
 msgid "Warn authors before publishing documents with structural errors."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:58
-msgid "Public invalid-command behaviour"
+#: includes/Admin/SettingsPage.php:51
+msgid "Public pages"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:59
-msgid "Allowed public meta keys"
+#: includes/Admin/SettingsPage.php:52
+msgid "Invalid commands"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:60
-msgid "Allowed named macros"
+#: includes/Admin/SettingsPage.php:52
+msgid "What visitors see where a command has a mistake. Authors always see it highlighted in the preview."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:61
+#: includes/Admin/SettingsPage.php:53
 msgid "Allow $HC$ HTML"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:61
-msgid "Emit kses-filtered HTML from $HC$. Off by default."
+#: includes/Admin/SettingsPage.php:53
+msgid "Show HTML from $HC$, limited to the tags WordPress allows in posts. Off by default."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:62
-msgid "Maximum loops per document"
-msgstr ""
-
-#: includes/Admin/SettingsPage.php:63
-msgid "Maximum commands per document"
-msgstr ""
-
-#: includes/Admin/SettingsPage.php:64
-msgid "Maximum document size (bytes)"
-msgstr ""
-
-#: includes/Admin/SettingsPage.php:65
-msgid "Maximum tokens per document"
-msgstr ""
-
-#: includes/Admin/SettingsPage.php:66
-msgid "Maximum nesting depth"
-msgstr ""
-
-#: includes/Admin/SettingsPage.php:67
-msgid "Maximum media items per document"
-msgstr ""
-
-#: includes/Admin/SettingsPage.php:68
-msgid "Maximum queries per document"
-msgstr ""
-
-#: includes/Admin/SettingsPage.php:69
-msgid "Render time budget (ms)"
-msgstr ""
-
-#: includes/Admin/SettingsPage.php:70
+#: includes/Admin/SettingsPage.php:54
 msgid "Cache rendered output"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:71
-msgid "Fallback behaviour"
+#: includes/Admin/SettingsPage.php:54
+msgid "Store finished pages and refresh them when the content they show changes. Recommended."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:72
+#: includes/Admin/SettingsPage.php:56
+msgid "Data access"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:56
+msgid "Anyone who can write a document can show and use what is listed here, so add only what may be public."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:57
+msgid "Allowed public meta keys"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:57
+msgid "One custom field name per line. Names beginning with an underscore are private and are rejected."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:58
+msgid "Allowed named macros"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:58
+msgid "Plugin macros that may run from $MA$, one per line. Built-in actions (top, print, jump, url) do not need listing."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:60
+msgid "Limits per document"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:60
+msgid "These keep one document from slowing the site down. The defaults suit most sites."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:65
+msgid "Recovery and data"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:66
+msgid "If a document cannot be rendered"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:67
 msgid "Emergency disable"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:72
-msgid "Disable editor replacement globally without deleting content."
+#: includes/Admin/SettingsPage.php:67
+msgid "Turn off the DolPress editor and rendering everywhere without deleting content."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:73
+#: includes/Admin/SettingsPage.php:68
 msgid "Delete data on uninstall"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:73
+#: includes/Admin/SettingsPage.php:68
 msgid "When unchecked, settings are preserved after uninstall. Posts are never deleted."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:141
+#: includes/Admin/SettingsPage.php:76
+msgid "Document size (bytes)"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:78
+msgid "Tokens"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:79
+msgid "Nesting depth"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:80
+msgid "Post loops"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:81
+msgid "Database queries"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:82
+msgid "Media items"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:83
+msgid "Slow render warning (milliseconds)"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:98
 msgid "Hide from visitors"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:142
-msgid "Show escaped source"
+#: includes/Admin/SettingsPage.php:99
+msgid "Show as text"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:152
-msgid "Escaped source"
+#: includes/Admin/SettingsPage.php:102
+msgid "Show its source as text"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:153
-msgid "Cached snapshot when available"
+#: includes/Admin/SettingsPage.php:103
+msgid "Show the last good version when there is one"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:167
-msgid "One public meta key per line. Keys beginning with an underscore are rejected."
+#. translators: 1: lowest allowed number, 2: highest allowed number, 3: default number.
+#: includes/Admin/SettingsPage.php:235
+#, php-format
+msgid "From %1$s to %2$s. Default: %3$s."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:180
-msgid "Named plugin macros that may run from $MA$. Built-in actions (top, print, jump, url) do not need listing."
-msgstr ""
-
-#: includes/Admin/SettingsPage.php:216
+#: includes/Admin/SettingsPage.php:254
 msgid "You do not have permission to manage DolPress settings."
 msgstr ""
 
-#: includes/Commands/SpriteCommands.php:170
+#: includes/Commands/SpriteCommands.php:178
 msgid "Play song"
 msgstr ""
 
-#: includes/Commands/WordPressCommands.php:384
+#: includes/Commands/WordPressCommands.php:394
 msgid "Menu"
 msgstr ""
 
-#: includes/Commands/WordPressCommands.php:452
+#: includes/Commands/WordPressCommands.php:465
 msgid "Breadcrumb"
 msgstr ""
 
+#. translators: Announced when saving document fields failed.
+#: includes/Rendering/Frontend.php:343
+msgid "Save failed."
+msgstr ""
+
 #. translators: Announced after a document macro ran.
-#: includes/Rendering/Frontend.php:176
+#: includes/Rendering/Frontend.php:345
 msgid "Done."
 msgstr ""
 
 #. translators: Announced when a document macro failed.
-#: includes/Rendering/Frontend.php:178
+#: includes/Rendering/Frontend.php:347
 msgid "Action failed."
 msgstr ""
 
 #. translators: Confirmation prompt for a pop-up macro button that has no label.
-#: includes/Rendering/Frontend.php:180
+#: includes/Rendering/Frontend.php:349
 msgid "Continue?"
 msgstr ""
 
 #. translators: Announced when a song starts playing.
-#: includes/Rendering/Frontend.php:182
+#: includes/Rendering/Frontend.php:351
 msgid "Playing song."
 msgstr ""
 
+#. translators: Announced when the reader stops a song.
+#: includes/Rendering/Frontend.php:353
+msgid "Song stopped."
+msgstr ""
+
 #. translators: Announced when a song string has no notes to play.
-#: includes/Rendering/Frontend.php:184
+#: includes/Rendering/Frontend.php:355
 msgid "Song has no playable notes."
 msgstr ""
 
-#: includes/Rendering/Frontend.php:199
+#: includes/Rendering/Frontend.php:370
 msgid "DolPress is showing escaped source because rendering is unavailable."
 msgstr ""
 

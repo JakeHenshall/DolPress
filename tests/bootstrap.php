@@ -10,7 +10,7 @@ declare(strict_types=1);
 require_once dirname( __DIR__ ) . '/vendor/autoload.php';
 
 if ( ! defined( 'DOLPRESS_VERSION' ) ) {
-	define( 'DOLPRESS_VERSION', '0.1.0' );
+	define( 'DOLPRESS_VERSION', '0.2.0' );
 	define( 'DOLPRESS_FILE', dirname( __DIR__ ) . '/dolpress.php' );
 	define( 'DOLPRESS_PATH', dirname( __DIR__ ) . '/' );
 	define( 'DOLPRESS_URL', 'https://example.test/wp-content/plugins/dolpress/' );

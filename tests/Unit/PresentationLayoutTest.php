@@ -148,46 +148,46 @@ final class PresentationLayoutTest extends TestCase {
 
 	public function test_indent_applies_to_every_line(): void {
 		$html = $this->html( '$ID,2$Line one$CR$Line two$CR$$ID,-2$Back' );
-		$this->assertStringContainsString( '<p class="dolpress-line" style="padding-left:2ch"><span class="dolpress-run">Line one</span></p>', $html );
-		$this->assertStringContainsString( '<p class="dolpress-line" style="padding-left:2ch"><span class="dolpress-run">Line two</span></p>', $html );
+		$this->assertStringContainsString( '<p class="dolpress-line" style="padding-inline-start:2ch"><span class="dolpress-run">Line one</span></p>', $html );
+		$this->assertStringContainsString( '<p class="dolpress-line" style="padding-inline-start:2ch"><span class="dolpress-run">Line two</span></p>', $html );
 		$this->assertStringContainsString( '<p><span class="dolpress-run">Back</span></p>', $html );
 	}
 
 	public function test_indent_on_new_source_line_splits_paragraph(): void {
 		$html = $this->html( "Intro\n\$ID,2\$Indented\n\$ID,-2\$Back" );
 		$this->assertStringContainsString( '<p><span class="dolpress-run">Intro ', $html );
-		$this->assertStringContainsString( 'style="padding-left:2ch"><span class="dolpress-run">Indented', $html );
+		$this->assertStringContainsString( 'style="padding-inline-start:2ch"><span class="dolpress-run">Indented', $html );
 		$this->assertStringContainsString( '<p><span class="dolpress-run">Back</span></p>', $html );
 	}
 
 	public function test_indent_mid_line_applies_from_next_line(): void {
 		$html = $this->html( 'Start $ID,2$more$CR$next' );
 		$this->assertStringContainsString( '<p><span class="dolpress-run">Start </span><span class="dolpress-run">more</span></p>', $html );
-		$this->assertStringContainsString( 'style="padding-left:2ch"><span class="dolpress-run">next', $html );
+		$this->assertStringContainsString( 'style="padding-inline-start:2ch"><span class="dolpress-run">next', $html );
 	}
 
 	public function test_absolute_indent_with_lx(): void {
 		$html = $this->html( '$ID,4$$ID+LX,1$x' );
-		$this->assertStringContainsString( 'padding-left:1ch', $html );
+		$this->assertStringContainsString( 'padding-inline-start:1ch', $html );
 	}
 
 	public function test_left_and_right_margins(): void {
-		$this->assertStringContainsString( 'padding-left:6ch', $this->html( '$LM,4$$ID,2$x' ) );
+		$this->assertStringContainsString( 'padding-inline-start:6ch', $this->html( '$LM,4$$ID,2$x' ) );
 		$this->assertStringContainsString( 'max-width:61ch', $this->html( '$RM,60$x' ) );
-		$this->assertStringContainsString( 'padding-right:4ch', $this->html( '$RM+WR,4$x' ) );
+		$this->assertStringContainsString( 'padding-inline-end:4ch', $this->html( '$RM+WR,4$x' ) );
 		$this->assertStringNotContainsString( 'max-width', $this->html( '$RM,60$$RM$x' ) );
 	}
 
 	public function test_indent_applies_to_blocks(): void {
 		$html = $this->html( '$ID,2$$HR$' );
-		$this->assertStringContainsString( '<div class="dolpress-block" style="padding-left:2ch"><hr class="dolpress-hr" /></div>', $html );
+		$this->assertStringContainsString( '<div class="dolpress-block" style="padding-inline-start:2ch"><hr class="dolpress-hr" /></div>', $html );
 	}
 
 	public function test_indent_scoped_tree_body_is_not_double_indented(): void {
 		$html = $this->html( '$ID,2$$TR,"Branch"$$ID,2$Hi$ID,-2$' );
 		$this->assertStringContainsString( 'dolpress-tr__body dolpress-tr__body--id', $html );
-		$this->assertStringContainsString( '<p class="dolpress-line" style="padding-left:2ch"><span class="dolpress-run">Hi</span></p>', $html );
-		$this->assertStringNotContainsString( 'padding-left:4ch', $html );
+		$this->assertStringContainsString( '<p class="dolpress-line" style="padding-inline-start:2ch"><span class="dolpress-run">Hi</span></p>', $html );
+		$this->assertStringNotContainsString( 'padding-inline-start:4ch', $html );
 	}
 
 	// Task 1: CM, PL, CU, PT, CL, HD/FO, MK.
@@ -195,13 +195,13 @@ final class PresentationLayoutTest extends TestCase {
 	public function test_cursor_movement_becomes_breaks_and_space(): void {
 		$html = $this->html( 'A$CM,4,2$B' );
 		$this->assertSame( 2, substr_count( $html, '<br class="dolpress-cm-br" />' ) );
-		$this->assertStringContainsString( '<span class="dolpress-cm" style="margin-left:4ch"></span>', $html );
+		$this->assertStringContainsString( '<span class="dolpress-cm" style="margin-inline-start:4ch"></span>', $html );
 	}
 
 	public function test_cursor_movement_minus_flags_and_upward_moves(): void {
 		$no_rows = $this->command( 'CM' )->render( array( 'LE' => 3, 'RE' => 5 ), array( '-RE' ), $this->visitor() );
 		$this->assertStringNotContainsString( '<br', $no_rows );
-		$this->assertStringContainsString( 'margin-left:3ch', $no_rows );
+		$this->assertStringContainsString( 'margin-inline-start:3ch', $no_rows );
 		$this->assertSame( '', $this->command( 'CM' )->render( array( 'LE' => 3, 'RE' => -2 ), array( '-LE' ), $this->visitor() ) );
 	}
 

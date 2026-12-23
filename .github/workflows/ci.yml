@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   php:
     runs-on: ubuntu-latest
@@ -20,7 +23,7 @@ jobs:
       - run: composer install --no-interaction --prefer-dist
       - run: composer audit --locked
       - run: vendor/bin/phpcs
-      - run: vendor/bin/phpstan analyse --memory-limit=1G
+      - run: vendor/bin/phpstan analyse --memory-limit=2G
       - run: vendor/bin/phpunit
 
   assets:

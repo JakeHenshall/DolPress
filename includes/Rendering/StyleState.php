@@ -236,9 +236,18 @@ final class StyleState {
 	}
 
 	/**
+	 * A margin in character columns. Documents are written for an 80-column
+	 * screen, so a deep margin always leaves room for text on a narrow one.
+	 */
+	public static function columns( int $columns ): string {
+		return $columns > 8 ? 'clamp(0px,100% - 12rem,' . $columns . 'ch)' : $columns . 'ch';
+	}
+
+	/**
 	 * Native columns map to `ch`: LM is the absolute left margin, ID adds a
 	 * relative indent on top of it, RM is the column the line wraps at
-	 * (counted from the left edge, or from the right with +WR).
+	 * (counted from the left edge, or from the right with +WR). On right-to-left
+	 * sites both are mirrored, like the text.
 	 *
 	 * @return list<string>
 	 */
@@ -246,11 +255,11 @@ final class StyleState {
 		$style = array();
 		$start = max( 0, (int) $this->lm ) + max( 0, $this->indent );
 		if ( $start > 0 ) {
-			$style[] = 'padding-left:' . $start . 'ch';
+			$style[] = 'padding-inline-start:' . self::columns( $start );
 		}
 		if ( null !== $this->rm && $this->rm > 0 ) {
 			$style[] = $this->rm_wr
-				? 'padding-right:' . $this->rm . 'ch'
+				? 'padding-inline-end:' . self::columns( $this->rm )
 				: 'max-width:' . ( $this->rm + 1 ) . 'ch';
 		}
 
