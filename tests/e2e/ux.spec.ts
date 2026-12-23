@@ -535,11 +535,14 @@ test( "text typed just before an update that was stopped is not forgotten", asyn
 	await page.clock.install();
 	await openEditor( page, id );
 	// The browser stays on the page, as after Esc.
-	await page.route( "**/wp-admin/post.php", ( route ) => route.fulfill( { status: 204 } ) );
+	let sent = 0;
+	await page.route( "**/wp-admin/post.php", ( route ) => {
+		sent++;
+		return route.fulfill( { status: 204 } );
+	} );
 	await source( page ).fill( '$TX,"Not sent"$' );
-	const answer = page.waitForResponse( "**/wp-admin/post.php" );
 	await page.locator( "#publish" ).click();
-	await answer;
+	await expect.poll( () => sent ).toBe( 1 );
 	await page.waitForTimeout( 500 );
 	const warns = () => page.evaluate( () => ! window.dispatchEvent( new Event( "beforeunload", { cancelable: true } ) ) );
 	expect( await warns() ).toBe( true );
