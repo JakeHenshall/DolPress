@@ -107,8 +107,7 @@ final class EditorScreen {
 			'mode'           => $mode,
 			'binNums'        => ( new BinStore() )->numbers( $post->ID ),
 			'autosavePost'   => $autosave_updates_post,
-			// In the HTML of $HC$ an encoded tag is something else.
-			'encoded'        => ! current_user_can( 'unfiltered_html' ) && false === stripos( $post->post_content, '$HC' ),
+			'encoded'        => ! current_user_can( 'unfiltered_html' ),
 			'settings'       => array(
 				'strictDiagnostics' => (bool) $this->settings->get( 'strict_diagnostics', false ),
 				'maxSourceBytes'    => (int) $this->settings->get( 'max_source_bytes', 102400 ),

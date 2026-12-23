@@ -434,7 +434,7 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
   // while the document has structural errors. Autosaves are never blocked.
   const confirmStrict = (): boolean => {
     const errors = boot.settings.strictDiagnostics ? errorCount() : 0;
-    return !errors || window.confirm(fmt("strictConfirm", errors));
+    return !errors || confirm(fmt("strictConfirm", errors));
   };
 
   const loadLatest = async () => {
@@ -535,7 +535,7 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
   });
 
   // DolPress owns the leave warning (core autosave.js is dequeued on this screen).
-  window.addEventListener("beforeunload", (event) => {
+  addEventListener("beforeunload", (event: BeforeUnloadEvent) => {
     if (leaving || !isDirty()) {
       leaving = false;
       return;
@@ -812,13 +812,12 @@ async function startEditor(boot: Boot, root: HTMLElement, fallback: HTMLTextArea
 
 /** Forms send CRLF line endings, a textarea gives LF. */
 const lf = (text: string) => text.replace(/\r\n?/g, "\n");
-/** As typed, before WordPress encoded these characters. */
-const plain = (text: string) => lf(text).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+/** As typed, before WordPress encoded these characters. In the HTML of $HC$ an encoded tag is something else. */
+const plain = (text: string) =>
+  lf(text).replace(/\$HC[^"$]*"[^"\\]*(?:\\.[^"\\]*)*|&(lt|gt|amp);/gis, (part, name) =>
+    name ? { lt: "<", gt: ">", amp: "&" }[name as "lt"] || part : part.replace(/&amp;/g, "&")
+  );
 
 function esc(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+  return value.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`);
 }

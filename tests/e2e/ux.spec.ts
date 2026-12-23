@@ -627,17 +627,30 @@ test( "what an author types is saved whole", async ( { browser, page } ) => {
 } );
 
 test( "an author's own preview is not mistaken for someone else's change", async ( { browser, page } ) => {
-	await asAuthor( browser, page, async ( author ) => {
+	await asAuthor( browser, page, async ( author, id ) => {
 		await expect( saveState( author ) ).toHaveText( "Autosaved", { timeout: 15000 } );
+		for ( const html of [ "", '$HC,"<i>Q & A</i>"$' ] ) {
+			await openEditor( author, id );
+			await source( author ).fill( `${html}$TX,"Start"$` );
+			await source( author ).press( "ControlOrMeta+s" );
+			await expect( saveState( author ) ).toHaveText( "Saved" );
+			await openEditor( author, id );
+			await author.waitForTimeout( 1100 );
+			await source( author ).fill( `${html}$TX,"Tom & Jerry"$ a<b` );
+			const [ preview ] = await Promise.all( [ author.context().waitForEvent( "page" ), author.locator( "#post-preview" ).click() ] );
+			await expect( preview.locator( ".dolpress-document" ) ).toContainText( "Tom & Jerry a<b" );
+			await preview.close();
+			await source( author ).press( "ControlOrMeta+End" );
+			await source( author ).pressSequentially( " more" );
+			await source( author ).press( "ControlOrMeta+s" );
+			await expect( saveState( author ) ).toHaveText( "Saved" );
+		}
+
+		// In HTML an encoded tag is something else: this is a change.
 		await author.waitForTimeout( 1100 );
-		await source( author ).fill( '$TX,"Tom & Jerry"$' );
-		const [ preview ] = await Promise.all( [ author.context().waitForEvent( "page" ), author.locator( "#post-preview" ).click() ] );
-		await expect( preview.locator( ".dolpress-document" ) ).toHaveText( "Tom & Jerry" );
-		await preview.close();
-		await source( author ).press( "ControlOrMeta+End" );
-		await source( author ).pressSequentially( " more" );
+		await fromOpenEditor( page, { path: `/wp/v2/posts/${id}`, method: "POST", data: { content: '$HC,"&lt;i&gt;Q &amp; A&lt;/i&gt;"$$TX,"Tom &amp; Jerry"$ a&lt;b more' } } );
 		await source( author ).press( "ControlOrMeta+s" );
-		await expect( saveState( author ) ).toHaveText( "Saved" );
+		await expect( saveState( author ) ).toHaveText( "Save blocked: changed elsewhere" );
 	} );
 } );
 
