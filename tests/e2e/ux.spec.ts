@@ -93,6 +93,12 @@ test( "every colour is readable in the preview and on the page, at any width", a
 	await page.goto( `${base}/?p=${id}` );
 	await expect( page.locator( ".dolpress-document" ).getByRole( "heading", { level: 2, name: "Main part" } ) ).toBeVisible();
 	expect( ( await new AxeBuilder( { page } ).include( ".dolpress-document" ).analyze() ).violations ).toEqual( [] );
+	// Many themes are not quite white, or not quite black. The comment form has the colours of the theme.
+	for ( const [ scheme, background ] of [ [ "light", "#fff" ], [ "light", "#f0f0f0" ], [ "light", "#f5efe0" ], [ "dark", "#000" ], [ "dark", "#222" ] ] ) {
+		await page.addStyleTag( { content: `html { color-scheme: ${ scheme }; } body { background: ${ background } !important; color: ${ scheme === "dark" ? "#fff" : "#000" } !important; }` } );
+		const { violations } = await new AxeBuilder( { page } ).include( ".dolpress-document" ).exclude( ".dolpress-wc-form" ).analyze();
+		expect( violations.flatMap( ( { id, nodes } ) => nodes.map( ( node ) => `${ id }: ${ node.target } ${ node.any[ 0 ]?.data?.contrastRatio ?? "" }` ) ), `on ${ background }` ).toEqual( [] );
+	}
 	expect( await page.evaluate( () => document.documentElement.scrollWidth - document.documentElement.clientWidth ) ).toBeLessThanOrEqual( 0 );
 } );
 
@@ -661,7 +667,8 @@ test( "a sprite added after signing in again is saved with its picture", async (
 	await untilItIs( "hidden" );
 	await page.locator( "[data-action=insert-sprite]" ).click();
 	await page.locator( "#save-post" ).click();
-	await page.waitForURL( /message=/ );
+	// Not the address: WordPress removes "message" from it as soon as the page loads.
+	await page.locator( "#message" ).waitFor();
 	const { bins } = await fromOpenEditor<{ bins: unknown[] }>( page, { path: `/dolpress/v1/bins?postId=${id}` } );
 	expect( bins ).toHaveLength( 1 );
 } );

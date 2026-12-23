@@ -172,8 +172,7 @@ final class AuditHardeningTest extends TestCase {
 		Functions\when( 'current_user_can' )->justReturn( true );
 		Functions\when( 'get_attached_file' )->justReturn( $path );
 
-		memory_reset_peak_usage();
-		$before = memory_get_usage();
+		$before = memory_get_peak_usage();
 		$html   = ( new SpriteCommand( new BinStore(), new Decoder() ) )->render( array( 'BP' => '12' ), array(), $this->visitor() );
 		$spent  = memory_get_peak_usage() - $before;
 		unlink( $path );

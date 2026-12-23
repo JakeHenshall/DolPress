@@ -97,8 +97,8 @@
 }
 
 /*
- * Every colour has two shades, each at least 4.5:1: one for light backgrounds
- * and one for dark ones. color-scheme picks the shade, so documents follow a
+ * Every colour has two shades, each at least 4.5:1: one for light backgrounds,
+ * also off-white ones such as #f5efe0, and one for dark ones up to #222. color-scheme picks the shade, so documents follow a
  * dark theme that declares it. The first value is for browsers without
  * light-dark(). Backgrounds come first: a run can carry both classes, and its
  * own text colour must win over the background's default.
@@ -130,20 +130,20 @@
 
 .dolpress-colour-black { color: #000; color: light-dark(#000, #999); }
 .dolpress-colour-blue { color: #00f; color: light-dark(#00f, #8e8eff); }
-.dolpress-colour-green { color: #008000; color: light-dark(#008000, #00b200); }
-.dolpress-colour-cyan { color: #007b7b; color: light-dark(#007b7b, #0aa); }
+.dolpress-colour-green { color: #007d00; color: light-dark(#007d00, #00b200); }
+.dolpress-colour-cyan { color: #007878; color: light-dark(#007878, #0aa); }
 .dolpress-colour-red { color: #c00; color: light-dark(#c00, #ff6565); }
 .dolpress-colour-purple { color: #a0a; color: light-dark(#a0a, #ff3aff); }
 .dolpress-colour-brown { color: #a50; color: light-dark(#a50, #ef7700); }
-.dolpress-colour-ltgray { color: #6e6e6e; color: light-dark(#6e6e6e, #aaa); }
+.dolpress-colour-ltgray { color: #626262; color: light-dark(#626262, #aaa); }
 .dolpress-colour-dkgray { color: #555; color: light-dark(#555, #999); }
-.dolpress-colour-ltblue { color: #55f; color: light-dark(#55f, #8d8dff); }
-.dolpress-colour-ltgreen { color: #008000; color: light-dark(#008000, #5f5); }
-.dolpress-colour-ltcyan { color: #007b7b; color: light-dark(#007b7b, #5ff); }
-.dolpress-colour-ltred { color: #df0000; color: light-dark(#df0000, #ff6767); }
-.dolpress-colour-ltpurple { color: #c300c3; color: light-dark(#c300c3, #f5f); }
+.dolpress-colour-ltblue { color: #4c4cff; color: light-dark(#4c4cff, #8d8dff); }
+.dolpress-colour-ltgreen { color: #007d00; color: light-dark(#007d00, #5f5); }
+.dolpress-colour-ltcyan { color: #007878; color: light-dark(#007878, #5ff); }
+.dolpress-colour-ltred { color: #d90000; color: light-dark(#d90000, #ff6767); }
+.dolpress-colour-ltpurple { color: #be00be; color: light-dark(#be00be, #f5f); }
 .dolpress-colour-yellow { color: #806b00; color: light-dark(#806b00, #ff5); }
-.dolpress-colour-white { color: #767676; color: light-dark(#767676, #fff); }
+.dolpress-colour-white { color: #6b6b6b; color: light-dark(#6b6b6b, #fff); }
 
 .dolpress-nowrap { white-space: nowrap; }
 @media (max-width: 600px) {
